@@ -1,30 +1,31 @@
-import base64
-import io
-from itertools import product
-import numpy as np
-from PIL import Image
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI
 from fastapi.responses import FileResponse
-import engine
+from pydantic import BaseModel, Field
+import numpy as np
+import asv_engine
 
-app = FastAPI(title="JJBA SVD Color Palette Shift Lab")
-
-
-def decode_image(raw_bytes: bytes, max_dim: int | None = None) -> np.ndarray:
-    img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
-    if max_dim and max(img.size) > max_dim:
-        img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
-    return np.asarray(img, dtype=np.float64) / 255.0
+app = FastAPI(title="ASV SVD Fault-Tolerant Thruster Allocation Lab")
 
 
-def encode_png_b64(rgb: np.ndarray, max_dim: int | None = None) -> str:
-    arr = (np.clip(rgb, 0.0, 1.0) * 255.0).round().astype(np.uint8)
-    img = Image.fromarray(arr, mode="RGB")
-    if max_dim and max(img.size) > max_dim:
-        img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+class LiveStepRequest(BaseModel):
+    eta: list[float] = Field(..., min_length=3, max_length=3)
+    nu: list[float] = Field(..., min_length=3, max_length=3)
+    wp_start: list[float] = Field(..., min_length=2, max_length=2)
+    wp_target: list[float] = Field(..., min_length=2, max_length=2)
+    health: list[float] = Field(default=[1.0, 1.0, 1.0, 1.0], min_length=4, max_length=4)
+    alpha_deg: float = 45.0
+    method: str = "rpica"
+    fault_aware: bool = True
+    tau_env: list[float] = Field(default=[-3.0, 4.5, 0.8], min_length=3, max_length=3)
+    dt: float = 0.08
+
+
+class MissionRequest(BaseModel):
+    alpha_deg: float = 45.0
+    t_fail_1: float = 15.0
+    t_fail_2: float = 40.0
+    fail_2_level: float = 0.0
+    duration: float = 60.0
 
 
 @app.get("/")
@@ -32,103 +33,82 @@ def serve_ui():
     return FileResponse("static/index.html")
 
 
-@app.post("/api/transfer")
-async def api_transfer(
-    source: UploadFile = File(...),
-    reference: UploadFile = File(...),
-    method: str = Form("zca"),
-    color_space: str = Form("LAB"),
-    alpha: float = Form(1.0),
-    s1: int = Form(1),
-    s2: int = Form(1),
-    s3: int = Form(1),
-):
-    src_rgb = decode_image(await source.read())
-    ref_rgb = decode_image(await reference.read())
+@app.post("/api/live-step")
+def api_live_step(req: LiveStepRequest):
+    cfg = asv_engine.ASVConfig(alpha_deg=req.alpha_deg)
+    B = cfg.build_B(req.alpha_deg)
+    eta = np.array(req.eta, dtype=np.float64)
+    nu = np.array(req.nu, dtype=np.float64)
+    wp_start = np.array(req.wp_start, dtype=np.float64)
+    wp_target = np.array(req.wp_target, dtype=np.float64)
+    health = np.array(req.health, dtype=np.float64)
+    tau_env = np.array(req.tau_env, dtype=np.float64)
 
-    res = engine.color_transfer(
-        src_rgb, ref_rgb,
-        method=method,
-        color_space=color_space,
-        pca_signs=(s1, s2, s3),
-        alpha=alpha,
+    tau_cmd, cte, head_err = asv_engine.compute_guidance_wrench(
+        eta, nu, wp_start, wp_target
+    )
+    alloc = asv_engine.allocate_thrust(
+        tau_cmd,
+        B,
+        health,
+        cfg.u_min,
+        cfg.u_max,
+        method=req.method,
+        fault_aware=req.fault_aware,
+    )
+    eta_next, nu_next = asv_engine.step_asv_rk4(
+        eta, nu, alloc["tau_actual"], cfg, dt=req.dt, tau_env=tau_env
     )
 
     return {
-        "source_b64": encode_png_b64(src_rgb),
-        "output_b64": encode_png_b64(res["out_rgb"]),
-        "metrics": {
-            "ssim": round(res["ssim"], 4),
-            "bhattacharyya": round(res["bhattacharyya"], 4),
-            "oog_ratio": round(res["oog_ratio"], 2),
-            "elapsed_ms": round(res["elapsed_ms"], 2),
-            "det_T": round(res["det_T"], 4),
-            "det_R": round(res["det_R"], 1) if res["det_R"] is not None else None,
-        },
-        "T": [[round(v, 4) for v in row] for row in res["T"]],
-        "clouds": {
-            "source": engine.extract_3d_cloud(src_rgb, color_space),
-            "reference": engine.extract_3d_cloud(ref_rgb, color_space),
-            "output": engine.extract_3d_cloud(res["out_rgb"], color_space),
-        },
+        "eta": eta_next.tolist(),
+        "nu": nu_next.tolist(),
+        "u_cmd": [round(float(v), 2) for v in alloc["u_cmd"]],
+        "wrench_error": round(alloc["wrench_error"], 4),
+        "power_l2": round(alloc["power_l2"], 1),
+        "singular_values": [round(float(v), 4) for v in alloc["singular_values"]],
+        "rank": alloc["rank"],
+        "cond": round(alloc["cond"], 3) if np.isfinite(alloc["cond"]) else None,
+        "cte": round(cte, 3),
+        "head_err_deg": round(head_err, 2),
+        "B": [[round(float(x), 4) for x in row] for row in (B * health[np.newaxis, :])],
     }
 
 
-@app.post("/api/compare")
-async def api_compare(
-    source: UploadFile = File(...),
-    reference: UploadFile = File(...),
-):
-    """Run all 4 methods across RGB & CIELAB (8 experiments) for paper tables."""
-    src_rgb = decode_image(await source.read())
-    ref_rgb = decode_image(await reference.read())
-
-    rows = []
-    for space in ["RGB", "LAB"]:
-        for method in ["reinhard", "pca", "zca", "mk"]:
-            res = engine.color_transfer(src_rgb, ref_rgb, method=method, color_space=space)
-            rows.append({
-                "color_space": space,
-                "method": method.upper(),
-                "ssim": round(res["ssim"], 4),
-                "bhattacharyya": round(res["bhattacharyya"], 4),
-                "oog_ratio": round(res["oog_ratio"], 2),
-                "elapsed_ms": round(res["elapsed_ms"], 2),
-                "det_T": round(res["det_T"], 4),
-                "thumb_b64": encode_png_b64(res["out_rgb"], max_dim=480),
-            })
-    return {"rows": rows}
+@app.get("/api/exp1-angles")
+def api_exp1():
+    return {"rows": asv_engine.run_experiment_1_angle_sweep()}
 
 
-@app.post("/api/pca-signs")
-async def api_pca_signs(
-    source: UploadFile = File(...),
-    reference: UploadFile = File(...),
-    color_space: str = Form("LAB"),
-):
-    """Explore all 8 singular vector sign combinations (+1/-1)^3 in SVD-PCA."""
-    src_rgb = decode_image(await source.read())
-    ref_rgb = decode_image(await reference.read())
+@app.get("/api/exp2-saturation")
+def api_exp2(alpha_deg: float = 45.0):
+    return asv_engine.run_experiment_2_saturation(alpha_deg=alpha_deg)
 
-    variants = []
-    for signs in product([1, -1], repeat=3):
-        res = engine.color_transfer(
-            src_rgb, ref_rgb,
-            method="pca",
-            color_space=color_space,
-            pca_signs=signs,
+
+@app.post("/api/exp3-mission")
+def api_exp3(req: MissionRequest):
+    scenarios = [
+        ("Unaware SVD-Clip", "svd_clip", False),
+        ("Aware Normal-Eq", "normal_eq", True),
+        ("Aware SVD-Clip", "svd_clip", True),
+        ("Aware RPICA", "rpica", True),
+    ]
+    runs = []
+    for label, method, fa in scenarios:
+        out = asv_engine.run_experiment_3_mission(
+            method=method,
+            fault_aware=fa,
+            alpha_deg=req.alpha_deg,
+            t_fail_1=req.t_fail_1,
+            t_fail_2=req.t_fail_2,
+            fail_2_level=req.fail_2_level,
+            duration=req.duration,
         )
-        variants.append({
-            "signs": list(signs),
-            "det_R": round(res["det_R"], 1),
-            "ssim": round(res["ssim"], 4),
-            "bhattacharyya": round(res["bhattacharyya"], 4),
-            "oog_ratio": round(res["oog_ratio"], 2),
-            "thumb_b64": encode_png_b64(res["out_rgb"], max_dim=480),
-        })
-    return {"variants": variants}
+        out["label"] = label
+        runs.append(out)
+    return {"runs": runs}
 
 
-@app.get("/api/benchmark")
-def api_benchmark():
-    return {"results": engine.run_svd_benchmark()}
+@app.get("/api/exp4-benchmark")
+def api_exp4(n_calls: int = 5000):
+    return {"results": asv_engine.run_experiment_4_benchmark(n_calls=n_calls)}

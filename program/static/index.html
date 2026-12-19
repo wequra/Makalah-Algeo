@@ -3,419 +3,507 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>JJBA Color Palette Shift — SVD Vector Space Lab</title>
+  <title>ASV SVD Fault-Tolerant Thruster Allocation Lab</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
   <style>
-    body { background: #0f1018; color: #e5e7eb; font-family: ui-sans-serif, system-ui, sans-serif; }
-    .split-wrap { position: relative; overflow: hidden; user-select: none; }
-    .split-wrap img { display: block; width: 100%; height: auto; pointer-events: none; }
-    .split-top { position: absolute; inset: 0; overflow: hidden; }
-    .split-divider {
-      position: absolute; top: 0; bottom: 0; width: 3px; background: #facc15;
-      cursor: ew-resize; box-shadow: 0 0 12px rgba(250, 204, 21, 0.8);
-    }
+    body { background: #07111c; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
+    canvas { background: radial-gradient(circle at center, #0c2238 0%, #071320 100%); cursor: crosshair; }
   </style>
 </head>
 <body class="min-h-screen p-4 md:p-6">
   <div class="max-w-7xl mx-auto space-y-6">
     <!-- Header -->
-    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-fuchsia-900/50 pb-4">
+    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-cyan-900/60 pb-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-amber-300">
-          JJBA Color Palette Shift Lab <span class="text-xs font-mono text-fuchsia-400">IF2123 SVD</span>
+        <h1 class="text-2xl font-bold tracking-tight text-cyan-300">
+          ASV Fault-Tolerant Thruster Allocation Lab
+          <span class="ml-2 text-xs font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">IF2123 SVD</span>
         </h1>
-        <p class="text-sm text-gray-400">
-          Reinhard, SVD-PCA, SVD-ZCA Whitening–Coloring, and Linear Monge–Kantorovich in sRGB &amp; CIELAB
+        <p class="text-sm text-slate-400">
+          4-Thruster X-Configuration Autonomous Surface Vehicle — SVD Pseudoinverse, Null-Space &amp; RPICA
         </p>
       </div>
-      <div class="flex gap-2">
-        <button onclick="runComparison()" class="px-3 py-2 text-xs font-semibold rounded bg-fuchsia-700 hover:bg-fuchsia-600">
-          Run All 8 Comparisons
-        </button>
-        <button onclick="runPcaSigns()" class="px-3 py-2 text-xs font-semibold rounded bg-indigo-700 hover:bg-indigo-600">
-          Explore 8 PCA Signs
-        </button>
-        <button onclick="runBenchmark()" class="px-3 py-2 text-xs font-semibold rounded bg-emerald-700 hover:bg-emerald-600">
-          SVD Speed Benchmark
-        </button>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="runExp1()" class="px-3 py-2 text-xs font-semibold rounded bg-cyan-700 hover:bg-cyan-600">Exp 1: Angle Sweep</button>
+        <button onclick="runExp2()" class="px-3 py-2 text-xs font-semibold rounded bg-indigo-700 hover:bg-indigo-600">Exp 2: Saturation</button>
+        <button onclick="runExp3()" class="px-3 py-2 text-xs font-semibold rounded bg-amber-500 hover:bg-amber-400 text-black">Exp 3: Fault Mission</button>
+        <button onclick="runExp4()" class="px-3 py-2 text-xs font-semibold rounded bg-emerald-700 hover:bg-emerald-600">Exp 4: Latency</button>
       </div>
     </header>
 
-    <!-- Upload + Controls -->
+    <!-- Live Simulator -->
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      <!-- Left Controls -->
       <div class="lg:col-span-4 bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-4">
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-gray-300 mb-1">1. Source Image</label>
-            <input id="srcInput" type="file" accept="image/*" class="w-full text-xs text-gray-400 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-slate-700 file:text-white" />
-            <img id="srcThumb" class="mt-2 rounded border border-slate-700 hidden max-h-28 w-full object-cover" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-amber-300 mb-1">2. JJBA Reference</label>
-            <input id="refInput" type="file" accept="image/*" class="w-full text-xs text-gray-400 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-amber-600 file:text-black" />
-            <img id="refThumb" class="mt-2 rounded border border-slate-700 hidden max-h-28 w-full object-cover" />
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-cyan-300">Live 3-DOF Controls</h2>
+          <div class="flex gap-1.5">
+            <button id="playBtn" onclick="toggleSim()" class="px-3 py-1 text-xs font-bold rounded bg-emerald-500 text-black hover:bg-emerald-400">Start</button>
+            <button onclick="resetSim()" class="px-3 py-1 text-xs font-semibold rounded bg-slate-700 hover:bg-slate-600">Reset</button>
           </div>
         </div>
 
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs text-gray-400 mb-1">Transformation Method</label>
-            <select id="methodSel" onchange="toggleSignControls()" class="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1.5 text-sm">
-              <option value="zca">SVD-ZCA Whitening</option>
-              <option value="pca">SVD-PCA Alignment</option>
-              <option value="mk">Linear Monge–Kantorovich</option>
-              <option value="reinhard">Reinhard (Baseline)</option>
+            <label class="block text-xs text-slate-400 mb-1">Allocator Method</label>
+            <select id="methodSel" class="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1.5 text-sm">
+              <option value="rpica">RPICA (Iterative SVD)</option>
+              <option value="nullspace">SVD + Null-Space</option>
+              <option value="svd_clip">SVD + Naive Clip</option>
+              <option value="normal_eq">Normal Eq (Baseline)</option>
             </select>
           </div>
-          <div>
-            <label class="block text-xs text-gray-400 mb-1">Color Vector Space</label>
-            <select id="spaceSel" class="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1.5 text-sm">
-              <option value="LAB">CIELAB (D65)</option>
-              <option value="RGB">sRGB</option>
-            </select>
+          <div class="flex items-end pb-1">
+            <label class="flex items-center gap-2 text-xs font-semibold text-amber-300 cursor-pointer">
+              <input id="faultAwareChk" type="checkbox" checked class="accent-amber-400 w-4 h-4" />
+              Fault-Aware
+            </label>
           </div>
         </div>
 
-        <!-- PCA Sign Controls -->
-        <div id="signControls" class="hidden bg-slate-800/70 rounded p-2.5 space-y-1">
-          <div class="text-xs font-semibold text-fuchsia-300">PCA Singular Vector Signs (s₁, s₂, s₃)</div>
-          <div class="grid grid-cols-3 gap-2 text-xs">
-            <select id="s1" class="bg-slate-900 border border-slate-700 rounded p-1"><option value="1">s₁ = +1</option><option value="-1">s₁ = -1</option></select>
-            <select id="s2" class="bg-slate-900 border border-slate-700 rounded p-1"><option value="1">s₂ = +1</option><option value="-1">s₂ = -1</option></select>
-            <select id="s3" class="bg-slate-900 border border-slate-700 rounded p-1"><option value="1">s₃ = +1</option><option value="-1">s₃ = -1</option></select>
-          </div>
-        </div>
-
-        <!-- Alpha Transition -->
         <div>
           <div class="flex justify-between text-xs mb-1">
-            <span class="text-gray-400">Keyframe Transition (α)</span>
-            <span id="alphaVal" class="font-mono text-amber-300">1.00</span>
+            <span class="text-slate-400">Thruster Mounting Angle α</span>
+            <span id="alphaLbl" class="font-mono text-cyan-300">45°</span>
           </div>
-          <input id="alphaSlider" type="range" min="0" max="1" step="0.05" value="1"
-                 oninput="document.getElementById('alphaVal').textContent=parseFloat(this.value).toFixed(2)"
-                 class="w-full accent-amber-400" />
+          <input id="alphaSlider" type="range" min="10" max="80" step="5" value="45"
+                 oninput="document.getElementById('alphaLbl').textContent = this.value + '°'"
+                 class="w-full accent-cyan-400" />
         </div>
 
-        <div class="flex gap-2">
-          <button onclick="runTransfer()" class="flex-1 py-2 rounded font-bold text-sm bg-amber-400 text-black hover:bg-amber-300">
-            Apply Color Shift
-          </button>
-          <button onclick="animateShift()" title="Smooth beatdown transition for video demo"
-                  class="px-3 py-2 rounded text-xs font-semibold bg-slate-800 border border-amber-400/50 text-amber-300 hover:bg-slate-700">
-            ▶ Animate
-          </button>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3 space-y-2">
+          <div class="flex justify-between items-center">
+            <span class="text-xs font-semibold text-rose-300">Thruster Health Matrix E</span>
+            <button onclick="healAll()" class="text-[11px] text-emerald-400 hover:underline">Restore All</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-slate-900 p-2 rounded border border-slate-800">
+              <div class="flex justify-between"><span class="font-mono">T1 (FL)</span><button onclick="toggleKill(0)" class="text-[10px] px-1.5 rounded bg-rose-900/70 text-rose-200">Kill</button></div>
+              <input id="h0" type="range" min="0" max="1" step="0.1" value="1" class="w-full accent-emerald-400 mt-1" />
+              <div id="u0Lbl" class="font-mono text-[11px] text-cyan-300">0.0 N (100%)</div>
+            </div>
+            <div class="bg-slate-900 p-2 rounded border border-slate-800">
+              <div class="flex justify-between"><span class="font-mono">T2 (FR)</span><button onclick="toggleKill(1)" class="text-[10px] px-1.5 rounded bg-rose-900/70 text-rose-200">Kill</button></div>
+              <input id="h1" type="range" min="0" max="1" step="0.1" value="1" class="w-full accent-emerald-400 mt-1" />
+              <div id="u1Lbl" class="font-mono text-[11px] text-cyan-300">0.0 N (100%)</div>
+            </div>
+            <div class="bg-slate-900 p-2 rounded border border-slate-800">
+              <div class="flex justify-between"><span class="font-mono">T3 (RL)</span><button onclick="toggleKill(2)" class="text-[10px] px-1.5 rounded bg-rose-900/70 text-rose-200">Kill</button></div>
+              <input id="h2" type="range" min="0" max="1" step="0.1" value="1" class="w-full accent-emerald-400 mt-1" />
+              <div id="u2Lbl" class="font-mono text-[11px] text-cyan-300">0.0 N (100%)</div>
+            </div>
+            <div class="bg-slate-900 p-2 rounded border border-slate-800">
+              <div class="flex justify-between"><span class="font-mono">T4 (RR)</span><button onclick="toggleKill(3)" class="text-[10px] px-1.5 rounded bg-rose-900/70 text-rose-200">Kill</button></div>
+              <input id="h3" type="range" min="0" max="1" step="0.1" value="1" class="w-full accent-emerald-400 mt-1" />
+              <div id="u3Lbl" class="font-mono text-[11px] text-cyan-300">0.0 N (100%)</div>
+            </div>
+          </div>
         </div>
 
-        <!-- 3x3 Transformation Matrix T -->
-        <div class="bg-slate-950/70 border border-slate-800 rounded p-3">
-          <div class="flex justify-between items-center mb-1">
-            <span class="text-xs font-semibold text-gray-300">Linear Map Matrix T (3×3)</span>
-            <span id="detBadge" class="text-[11px] font-mono text-fuchsia-400"></span>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3">
+          <div class="flex justify-between text-xs mb-1">
+            <span class="font-semibold text-slate-300">Effective Matrix B_eff (3×4)</span>
+            <span id="svLbl" class="font-mono text-[11px] text-amber-300">σ = —</span>
           </div>
-          <pre id="matrixDisplay" class="text-xs font-mono text-emerald-300 overflow-x-auto">Upload two images and click Apply.</pre>
+          <pre id="bMatDisplay" class="text-[11px] font-mono text-emerald-300 overflow-x-auto">Press Start to inspect live B_eff</pre>
         </div>
       </div>
 
-      <!-- Right Visual Viewer & Metrics -->
       <div class="lg:col-span-8 space-y-4">
-        <!-- Metrics Cards -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
-            <div class="text-[11px] text-gray-400">Luminance SSIM (↑)</div>
-            <div id="mSsim" class="text-xl font-mono font-bold text-emerald-400">—</div>
+            <div class="text-[11px] text-slate-400">Rank(B_eff) / κ(B)</div>
+            <div id="kRank" class="text-lg font-mono font-bold text-cyan-300">3 / 1.25</div>
           </div>
           <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
-            <div class="text-[11px] text-gray-400">Bhattacharyya 3D (↓)</div>
-            <div id="mBhatt" class="text-xl font-mono font-bold text-amber-300">—</div>
+            <div class="text-[11px] text-slate-400">Wrench Error ||Δτ||</div>
+            <div id="kWrench" class="text-lg font-mono font-bold text-amber-300">0.00 N</div>
           </div>
           <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
-            <div class="text-[11px] text-gray-400">Out-of-Gamut % (↓)</div>
-            <div id="mOog" class="text-xl font-mono font-bold text-rose-400">—</div>
+            <div class="text-[11px] text-slate-400">Cross-Track Error</div>
+            <div id="kCte" class="text-lg font-mono font-bold text-emerald-400">0.00 m</div>
           </div>
           <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
-            <div class="text-[11px] text-gray-400">Compute Time</div>
-            <div id="mTime" class="text-xl font-mono font-bold text-sky-400">—</div>
+            <div class="text-[11px] text-slate-400">Power Proxy ||u||₂²</div>
+            <div id="kPow" class="text-lg font-mono font-bold text-rose-400">0.0</div>
           </div>
         </div>
 
-        <!-- Before / After Split Slider -->
         <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
-          <div class="flex justify-between items-center mb-2">
-            <span class="text-xs text-gray-400">Drag yellow bar to compare Original (left) vs Shifted (right)</span>
-            <a id="downloadBtn" download="jjba_shifted.png" class="hidden text-xs px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold">
-              Download Full PNG
-            </a>
+          <div class="flex justify-between items-center text-xs text-slate-400 mb-2">
+            <span>2D Maritime Arena (Click water to set a custom target waypoint)</span>
+            <span id="poseLbl" class="font-mono text-cyan-300">x=0.0m, y=0.0m, ψ=0°</span>
           </div>
-          <div id="splitBox" class="split-wrap rounded-lg bg-slate-950 min-h-[280px] flex items-center justify-center">
-            <span id="placeholderMsg" class="text-sm text-gray-500">Transformed image will appear here</span>
-            <img id="imgAfter" class="hidden" />
-            <div id="splitTop" class="split-top hidden" style="clip-path: inset(0 50% 0 0);">
-              <img id="imgBefore" />
-            </div>
-            <div id="splitBar" class="split-divider hidden" style="left: 50%;"></div>
-          </div>
+          <canvas id="arena" width="760" height="440" class="w-full rounded-lg border border-cyan-950"></canvas>
         </div>
       </div>
     </section>
 
-    <!-- 3D Color Vector Space Plots -->
-    <section id="cloudSection" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+    <!-- Experiment Results -->
+    <section id="expSection" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
       <div class="flex justify-between items-center">
-        <h2 class="text-sm font-bold text-amber-300">3D Color Vector Space &amp; Principal Singular Vectors (v₁, v₂, v₃)</h2>
-        <span class="text-xs text-gray-400">Use camera icon in each chart to export PNG for your paper</span>
+        <h2 id="expTitle" class="text-base font-bold text-amber-300">Experiment Results</h2>
+        <button id="csvBtn" onclick="downloadCsv()" class="hidden px-3 py-1 text-xs font-semibold rounded bg-emerald-700 hover:bg-emerald-600">Export CSV</button>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div id="plotSrc" class="h-80"></div>
-        <div id="plotRef" class="h-80"></div>
-        <div id="plotOut" class="h-80"></div>
-      </div>
-    </section>
-
-    <!-- Experiment Output Panels -->
-    <section id="expPanel" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
-      <div class="flex justify-between items-center">
-        <h2 id="expTitle" class="text-base font-bold text-fuchsia-300">Experiment Results</h2>
-        <button id="csvBtn" onclick="downloadCsv()" class="hidden px-3 py-1 text-xs font-semibold rounded bg-emerald-700 hover:bg-emerald-600">
-          Export CSV
-        </button>
-      </div>
-      <div id="expContent"></div>
+      <div id="expPlots" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      <div id="expTable" class="overflow-x-auto"></div>
     </section>
   </div>
 
   <script>
-    let lastCsvRows = [];
+    const canvas = document.getElementById("arena");
+    const ctx = canvas.getContext("2d");
 
-    // Preview thumbnails on file selection
-    ["srcInput", "refInput"].forEach((id, i) => {
-      document.getElementById(id).addEventListener("change", (e) => {
-        const f = e.target.files[0];
-        if (!f) return;
-        const img = document.getElementById(i === 0 ? "srcThumb" : "refThumb");
-        img.src = URL.createObjectURL(f);
-        img.classList.remove("hidden");
+    let running = false;
+    let simTimer = null;
+    let eta = [0, 0, 0];
+    let nu = [0, 0, 0];
+    let waypoints = [[20, 0], [20, 20], [0, 20], [0, 0]];
+    let wpIdx = 0;
+    let wpStart = [0, 0];
+    let trail = [[0, 0]];
+    let lastU = [0, 0, 0, 0];
+    let lastCsv = { filename: "export.csv", rows: [] };
+
+    function getHealth() {
+      return [0, 1, 2, 3].map(i => parseFloat(document.getElementById("h" + i).value));
+    }
+
+    function toggleKill(i) {
+      const el = document.getElementById("h" + i);
+      el.value = parseFloat(el.value) > 0 ? "0" : "1";
+    }
+
+    function healAll() {
+      [0, 1, 2, 3].forEach(i => {
+        document.getElementById("h" + i).value = "1";
       });
+    }
+
+    function w2c(x, y) {
+      const pad = 45;
+      const scale = Math.min((canvas.width - 2 * pad) / 30, (canvas.height - 2 * pad) / 28);
+      return [pad + (x + 5) * scale, canvas.height - pad - (y + 4) * scale];
+    }
+
+    function c2w(cx, cy) {
+      const pad = 45;
+      const scale = Math.min((canvas.width - 2 * pad) / 30, (canvas.height - 2 * pad) / 28);
+      return [(cx - pad) / scale - 5, (canvas.height - pad - cy) / scale - 4];
+    }
+
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const cx = (e.clientX - rect.left) * (canvas.width / rect.width);
+      const cy = (e.clientY - rect.top) * (canvas.height / rect.height);
+      const [wx, wy] = c2w(cx, cy);
+      wpStart = [eta[0], eta[1]];
+      waypoints = [[wx, wy]];
+      wpIdx = 0;
+      drawArena();
     });
 
-    function toggleSignControls() {
-      const m = document.getElementById("methodSel").value;
-      document.getElementById("signControls").classList.toggle("hidden", m !== "pca");
-    }
+    function drawArena() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    function getImageFormData() {
-      const src = document.getElementById("srcInput").files[0];
-      const ref = document.getElementById("refInput").files[0];
-      if (!src || !ref) { alert("Please upload both a Source image and a JJBA Reference image."); return null; }
-      const fd = new FormData();
-      fd.append("source", src);
-      fd.append("reference", ref);
-      return fd;
-    }
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
+      ctx.lineWidth = 1;
+      for (let gx = -5; gx <= 25; gx += 5) {
+        const [x1, y1] = w2c(gx, -4);
+        const [x2, y2] = w2c(gx, 24);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+      for (let gy = -4; gy <= 24; gy += 4) {
+        const [x1, y1] = w2c(-5, gy);
+        const [x2, y2] = w2c(25, gy);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
 
-    // Split slider interaction
-    const splitBox = document.getElementById("splitBox");
-    let dragging = false;
-    const updateSplit = (clientX) => {
-      const rect = splitBox.getBoundingClientRect();
-      const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
-      document.getElementById("splitTop").style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
-      document.getElementById("splitBar").style.left = `${pct}%`;
-    };
-    splitBox.addEventListener("pointerdown", (e) => { dragging = true; updateSplit(e.clientX); });
-    window.addEventListener("pointermove", (e) => { if (dragging) updateSplit(e.clientX); });
-    window.addEventListener("pointerup", () => { dragging = false; });
-
-    function animateShift() {
-      const topEl = document.getElementById("splitTop");
-      const barEl = document.getElementById("splitBar");
-      if (topEl.classList.contains("hidden")) return;
-      barEl.classList.add("hidden");
-      topEl.style.clipPath = "none";
-      topEl.style.transition = "opacity 1.2s ease-in-out";
-      topEl.style.opacity = "1";
-      requestAnimationFrame(() => {
-        topEl.style.opacity = "0";
-        setTimeout(() => {
-          topEl.style.transition = "";
-          topEl.style.opacity = "1";
-          topEl.style.clipPath = "inset(0 50% 0 0)";
-          barEl.classList.remove("hidden");
-        }, 2000);
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.35)";
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      waypoints.forEach((wp, idx) => {
+        const [cx, cy] = w2c(wp[0], wp[1]);
+        if (idx === 0) ctx.moveTo(cx, cy);
+        else ctx.lineTo(cx, cy);
       });
-    }
+      if (waypoints.length > 2) {
+        const [cx, cy] = w2c(waypoints[0][0], waypoints[0][1]);
+        ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-    function plotCloud(divId, cloud, title, space) {
-      const axisNames = space === "LAB" ? ["L*", "a*", "b*"] : ["R", "G", "B"];
-      const traces = [{
-        type: "scatter3d", mode: "markers",
-        x: cloud.x, y: cloud.y, z: cloud.z,
-        marker: { size: 2.3, color: cloud.colors, opacity: 0.78 },
-        name: "Pixels"
-      }];
-      const vecColors = ["#facc15", "#f43f5e", "#38bdf8"];
-      cloud.axes.forEach((ax, idx) => {
-        traces.push({
-          type: "scatter3d", mode: "lines+markers",
-          x: [ax.start[0], ax.end[0]], y: [ax.start[1], ax.end[1]], z: [ax.start[2], ax.end[2]],
-          line: { width: 6, color: vecColors[idx] },
-          marker: { size: 3, color: vecColors[idx] },
-          name: ax.label
+      waypoints.forEach((wp, idx) => {
+        const [cx, cy] = w2c(wp[0], wp[1]);
+        ctx.fillStyle = idx === wpIdx ? "#facc15" : "#475569";
+        ctx.beginPath();
+        ctx.arc(cx, cy, idx === wpIdx ? 6 : 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      if (trail.length > 1) {
+        ctx.strokeStyle = "#22d3ee";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        trail.forEach((p, i) => {
+          const [cx, cy] = w2c(p[0], p[1]);
+          if (i === 0) ctx.moveTo(cx, cy);
+          else ctx.lineTo(cx, cy);
         });
-      });
-      Plotly.newPlot(divId, traces, {
-        title: { text: title, font: { color: "#e5e7eb", size: 13 } },
-        paper_bgcolor: "#0f172a", margin: { l: 0, r: 0, b: 0, t: 32 },
-        showlegend: false,
-        scene: {
-          xaxis: { title: axisNames[0], color: "#94a3b8" },
-          yaxis: { title: axisNames[1], color: "#94a3b8" },
-          zaxis: { title: axisNames[2], color: "#94a3b8" },
+        ctx.stroke();
+      }
+
+      const [bx, by] = w2c(eta[0], eta[1]);
+      const health = getHealth();
+      const alpha = (parseFloat(document.getElementById("alphaSlider").value) * Math.PI) / 180;
+
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(-eta[2]);
+
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.lineTo(10, -13);
+      ctx.lineTo(-18, -13);
+      ctx.lineTo(-18, 13);
+      ctx.lineTo(10, 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const tPos = [
+        [12, 12, alpha],
+        [12, -12, -alpha],
+        [-14, 12, -alpha],
+        [-14, -12, alpha],
+      ];
+      tPos.forEach(([tx, ty, ang], i) => {
+        ctx.fillStyle = health[i] > 0.05 ? "#34d399" : "#f43f5e";
+        ctx.beginPath();
+        ctx.arc(tx, ty, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        const mag = lastU[i] * health[i] * 0.75;
+        if (Math.abs(mag) > 0.5) {
+          ctx.strokeStyle = mag >= 0 ? "#facc15" : "#fb7185";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(tx + mag * Math.cos(ang), ty - mag * Math.sin(ang));
+          ctx.stroke();
         }
-      }, { responsive: true });
+      });
+      ctx.restore();
     }
 
-    async function runTransfer() {
-      const fd = getImageFormData();
-      if (!fd) return;
-      const space = document.getElementById("spaceSel").value;
-      fd.append("method", document.getElementById("methodSel").value);
-      fd.append("color_space", space);
-      fd.append("alpha", document.getElementById("alphaSlider").value);
-      fd.append("s1", document.getElementById("s1").value);
-      fd.append("s2", document.getElementById("s2").value);
-      fd.append("s3", document.getElementById("s3").value);
+    async function stepSim() {
+      if (!running) return;
+      const wpTarget = waypoints[wpIdx];
+      const dist = Math.hypot(wpTarget[0] - eta[0], wpTarget[1] - eta[1]);
+      if (dist < 1.2 && waypoints.length > 1) {
+        wpStart = [...wpTarget];
+        wpIdx = (wpIdx + 1) % waypoints.length;
+      }
 
-      const res = await fetch("/api/transfer", { method: "POST", body: fd });
+      const payload = {
+        eta,
+        nu,
+        wp_start: wpStart,
+        wp_target: waypoints[wpIdx],
+        health: getHealth(),
+        alpha_deg: parseFloat(document.getElementById("alphaSlider").value),
+        method: document.getElementById("methodSel").value,
+        fault_aware: document.getElementById("faultAwareChk").checked,
+        dt: 0.08,
+      };
+
+      const res = await fetch("/api/live-step", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
       const data = await res.json();
+      eta = data.eta;
+      nu = data.nu;
+      lastU = data.u_cmd;
+      trail.push([eta[0], eta[1]]);
+      if (trail.length > 450) trail.shift();
 
-      document.getElementById("placeholderMsg").classList.add("hidden");
-      ["imgAfter", "splitTop", "splitBar", "downloadBtn"].forEach(id => document.getElementById(id).classList.remove("hidden"));
-      document.getElementById("imgBefore").src = data.source_b64;
-      document.getElementById("imgAfter").src = data.output_b64;
-      document.getElementById("downloadBtn").href = data.output_b64;
+      const h = getHealth();
+      [0, 1, 2, 3].forEach(i => {
+        document.getElementById("u" + i + "Lbl").textContent =
+          `${data.u_cmd[i].toFixed(1)} N (${Math.round(h[i] * 100)}%)`;
+      });
 
-      document.getElementById("mSsim").textContent = data.metrics.ssim.toFixed(4);
-      document.getElementById("mBhatt").textContent = data.metrics.bhattacharyya.toFixed(4);
-      document.getElementById("mOog").textContent = data.metrics.oog_ratio.toFixed(2) + "%";
-      document.getElementById("mTime").textContent = data.metrics.elapsed_ms.toFixed(1) + " ms";
+      document.getElementById("kRank").textContent =
+        `${data.rank} / ${data.cond !== null ? data.cond : "∞"}`;
+      document.getElementById("kWrench").textContent = `${data.wrench_error.toFixed(2)} N`;
+      document.getElementById("kCte").textContent = `${data.cte.toFixed(2)} m`;
+      document.getElementById("kPow").textContent = data.power_l2.toFixed(0);
+      document.getElementById("poseLbl").textContent =
+        `x=${eta[0].toFixed(1)}m, y=${eta[1].toFixed(1)}m, ψ=${((eta[2] * 180) / Math.PI).toFixed(0)}°`;
+      document.getElementById("svLbl").textContent = `σ = [${data.singular_values.join(", ")}]`;
+      document.getElementById("bMatDisplay").textContent = data.B
+        .map(row => "[ " + row.map(v => String(v.toFixed(3)).padStart(7)).join(" ") + " ]")
+        .join("\n");
 
-      const detText = `det(T)=${data.metrics.det_T}` + (data.metrics.det_R !== null ? ` | det(R)=${data.metrics.det_R}` : "");
-      document.getElementById("detBadge").textContent = detText;
-      document.getElementById("matrixDisplay").textContent = data.T
-        .map(row => "[ " + row.map(v => String(v.toFixed(4)).padStart(8)).join("  ") + " ]").join("\n");
-
-      document.getElementById("cloudSection").classList.remove("hidden");
-      plotCloud("plotSrc", data.clouds.source, "Source Cloud", space);
-      plotCloud("plotRef", data.clouds.reference, "JJBA Reference Cloud", space);
-      plotCloud("plotOut", data.clouds.output, "Transformed Cloud", space);
+      drawArena();
+      if (running) simTimer = setTimeout(stepSim, 50);
     }
 
-    async function runComparison() {
-      const fd = getImageFormData();
-      if (!fd) return;
-      const panel = document.getElementById("expPanel");
-      panel.classList.remove("hidden");
-      document.getElementById("expTitle").textContent = "Experiment 1 & 2: 4 Methods × 2 Color Spaces (RGB vs CIELAB)";
-      document.getElementById("expContent").innerHTML = "<p class='text-sm text-gray-400'>Computing all 8 combinations...</p>";
-
-      const res = await fetch("/api/compare", { method: "POST", body: fd });
-      const { rows } = await res.json();
-      lastCsvRows = rows;
-      document.getElementById("csvBtn").classList.remove("hidden");
-
-      const tableRows = rows.map(r => `
-        <tr class="border-t border-slate-800 text-xs font-mono">
-          <td class="py-2 px-2">${r.color_space}</td>
-          <td class="py-2 px-2 font-bold text-amber-300">${r.method}</td>
-          <td class="py-2 px-2 text-emerald-400">${r.ssim}</td>
-          <td class="py-2 px-2">${r.bhattacharyya}</td>
-          <td class="py-2 px-2 text-rose-400">${r.oog_ratio}%</td>
-          <td class="py-2 px-2">${r.det_T}</td>
-          <td class="py-2 px-2">${r.elapsed_ms} ms</td>
-        </tr>`).join("");
-
-      const gridCards = rows.map(r => `
-        <div class="bg-slate-950 border border-slate-800 rounded-lg p-2 space-y-1">
-          <img src="${r.thumb_b64}" class="w-full rounded" />
-          <div class="text-xs font-bold text-amber-300">${r.color_space} — ${r.method}</div>
-          <div class="text-[11px] font-mono text-gray-400">SSIM ${r.ssim} | Bhatt ${r.bhattacharyya} | OOG ${r.oog_ratio}%</div>
-        </div>`).join("");
-
-      document.getElementById("expContent").innerHTML = `
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">${gridCards}</div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left">
-            <thead class="text-xs text-gray-400">
-              <tr><th class="p-2">Space</th><th class="p-2">Method</th><th class="p-2">SSIM ↑</th><th class="p-2">Bhatt ↓</th><th class="p-2">OOG % ↓</th><th class="p-2">det(T)</th><th class="p-2">Time</th></tr>
-            </thead>
-            <tbody>${tableRows}</tbody>
-          </table>
-        </div>`;
+    function toggleSim() {
+      running = !running;
+      document.getElementById("playBtn").textContent = running ? "Pause" : "Start";
+      if (running) stepSim();
+      else clearTimeout(simTimer);
     }
 
-    async function runPcaSigns() {
-      const fd = getImageFormData();
-      if (!fd) return;
-      const space = document.getElementById("spaceSel").value;
-      fd.append("color_space", space);
-      const panel = document.getElementById("expPanel");
-      panel.classList.remove("hidden");
-      document.getElementById("csvBtn").classList.add("hidden");
-      document.getElementById("expTitle").textContent = `Experiment 3: 8 SVD-PCA Sign Ambiguity Permutations (${space})`;
-      document.getElementById("expContent").innerHTML = "<p class='text-sm text-gray-400'>Generating 2×4 sign grid...</p>";
-
-      const res = await fetch("/api/pca-signs", { method: "POST", body: fd });
-      const { variants } = await res.json();
-
-      document.getElementById("expContent").innerHTML = `<div class="grid grid-cols-2 md:grid-cols-4 gap-3">` +
-        variants.map(v => `
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2 space-y-1">
-            <img src="${v.thumb_b64}" class="w-full rounded" />
-            <div class="text-xs font-mono font-bold text-fuchsia-300">S = (${v.signs.join(", ")}) | det(R)=${v.det_R}</div>
-            <div class="text-[11px] font-mono text-gray-400">SSIM ${v.ssim} | Bhatt ${v.bhattacharyya} | OOG ${v.oog_ratio}%</div>
-          </div>`).join("") + `</div>`;
+    function resetSim() {
+      running = false;
+      clearTimeout(simTimer);
+      document.getElementById("playBtn").textContent = "Start";
+      eta = [0, 0, 0];
+      nu = [0, 0, 0];
+      waypoints = [[20, 0], [20, 20], [0, 20], [0, 0]];
+      wpIdx = 0;
+      wpStart = [0, 0];
+      trail = [[0, 0]];
+      lastU = [0, 0, 0, 0];
+      drawArena();
     }
 
-    async function runBenchmark() {
-      const panel = document.getElementById("expPanel");
-      panel.classList.remove("hidden");
-      document.getElementById("csvBtn").classList.add("hidden");
-      document.getElementById("expTitle").textContent = "Experiment 4: Direct Thin SVD (N×3) vs Covariance SVD (3×3)";
-      document.getElementById("expContent").innerHTML = "<p class='text-sm text-gray-400'>Benchmarking 480p to 4K matrices...</p>";
+    function showExpPanel(title, csvName, rows) {
+      document.getElementById("expSection").classList.remove("hidden");
+      document.getElementById("expTitle").textContent = title;
+      lastCsv = { filename: csvName, rows };
+      document.getElementById("csvBtn").classList.toggle("hidden", !rows.length);
+    }
 
-      const res = await fetch("/api/benchmark");
-      const { results } = await res.json();
-      document.getElementById("expContent").innerHTML = `
-        <table class="w-full text-left text-xs font-mono">
-          <thead class="text-gray-400">
-            <tr><th class="p-2">Resolution</th><th class="p-2">Pixels (N)</th><th class="p-2">Direct SVD</th><th class="p-2">Covariance SVD</th><th class="p-2">Speedup</th><th class="p-2">Max |λ diff|</th></tr>
-          </thead>
-          <tbody>
-            ${results.map(r => `
-              <tr class="border-t border-slate-800">
-                <td class="p-2 text-amber-300">${r.resolution}</td>
-                <td class="p-2">${r.pixels.toLocaleString()}</td>
-                <td class="p-2 text-rose-400">${r.direct_svd_ms} ms</td>
-                <td class="p-2 text-emerald-400">${r.cov_svd_ms} ms</td>
-                <td class="p-2 font-bold text-sky-300">${r.speedup}×</td>
-                <td class="p-2 text-gray-400">${r.max_eig_diff}</td>
-              </tr>`).join("")}
-          </tbody>
-        </table>`;
+    function renderTable(rows, cols) {
+      const head = cols.map(c => `<th class="p-2">${c}</th>`).join("");
+      const body = rows
+        .map(r => `<tr class="border-t border-slate-800">${cols.map(c => `<td class="p-2">${r[c]}</td>`).join("")}</tr>`)
+        .join("");
+      return `<table class="w-full text-left text-xs font-mono">
+        <thead class="text-slate-400 border-b border-slate-700"><tr>${head}</tr></thead>
+        <tbody>${body}</tbody>
+      </table>`;
     }
 
     function downloadCsv() {
-      if (!lastCsvRows.length) return;
-      const headers = ["color_space", "method", "ssim", "bhattacharyya", "oog_ratio", "det_T", "elapsed_ms"];
-      const csv = [headers.join(","), ...lastCsvRows.map(r => headers.map(h => r[h]).join(","))].join("\n");
+      const rows = lastCsv.rows;
+      if (!rows.length) return;
+      const cols = Object.keys(rows[0]);
+      const csv = [
+        cols.join(","),
+        ...rows.map(r => cols.map(c => r[c]).join(",")),
+      ].join("\n");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-      a.download = "jjba_svd_comparison.csv";
+      a.download = lastCsv.filename;
       a.click();
     }
+
+    async function runExp1() {
+      const res = await fetch("/api/exp1-angles");
+      const { rows } = await res.json();
+      showExpPanel("Experiment 1: Singular Values & Condition Number κ(B) vs. Mounting Angle α", "exp1_angle_sweep.csv", rows);
+      document.getElementById("expPlots").innerHTML = `<div id="p1a" class="h-80"></div><div id="p1b" class="h-80"></div>`;
+      const x = rows.map(r => r.alpha_deg);
+      const base = { paper_bgcolor: "#0f172a", plot_bgcolor: "#0f172a", font: { color: "#e2e8f0" }, margin: { t: 36, l: 50, r: 20, b: 45 } };
+      Plotly.newPlot("p1a", [
+        { x, y: rows.map(r => r.sigma_x), name: "σ_x (Surge)", line: { color: "#38bdf8" } },
+        { x, y: rows.map(r => r.sigma_y), name: "σ_y (Sway)", line: { color: "#facc15" } },
+        { x, y: rows.map(r => r.sigma_psi), name: "σ_ψ (Yaw)", line: { color: "#34d399" } },
+      ], { ...base, title: "Singular Values vs. Angle α (°)", xaxis: { title: "α (deg)" }, yaxis: { title: "σ" } });
+      Plotly.newPlot("p1b", [
+        { x, y: rows.map(r => r.cond_healthy), name: "Healthy (4 Thrusters)", line: { color: "#22d3ee" } },
+        { x, y: rows.map(r => r.cond_1fault), name: "1-Thruster Failure (Rank 3)", line: { color: "#fb7185" } },
+      ], { ...base, title: "Condition Number κ(B) vs. α", xaxis: { title: "α (deg)" }, yaxis: { title: "κ(B)", type: "log" } });
+      document.getElementById("expTable").innerHTML = renderTable(rows, [
+        "alpha_deg", "sigma_x", "sigma_y", "sigma_psi", "cond_healthy", "cond_1fault", "det_1fault", "err_ne_f32", "err_svd_f32"
+      ]);
+    }
+
+    async function runExp2() {
+      const alpha = parseFloat(document.getElementById("alphaSlider").value);
+      const res = await fetch(`/api/exp2-saturation?alpha_deg=${alpha}`);
+      const data = await res.json();
+      showExpPanel(`Experiment 2: Saturation Stress Test (500 Wrenches, α=${alpha}°)`, "exp2_saturation.csv", data.summary);
+      document.getElementById("expPlots").innerHTML = `<div id="p2a" class="h-80"></div><div id="p2b" class="h-80"></div>`;
+      const base = { paper_bgcolor: "#0f172a", plot_bgcolor: "#0f172a", font: { color: "#e2e8f0" }, margin: { t: 36, l: 55, r: 20, b: 45 } };
+      Plotly.newPlot("p2a", [{
+        type: "bar",
+        x: data.summary.map(r => r.method.toUpperCase()),
+        y: data.summary.map(r => r.mean_wrench_err),
+        marker: { color: ["#64748b", "#38bdf8", "#a855f7", "#34d399"] }
+      }], { ...base, title: "Mean Wrench Tracking Error ||Δτ|| (Lower is Better)", yaxis: { title: "Mean Error (N)" } });
+      Plotly.newPlot("p2b", [{
+        type: "bar",
+        x: data.summary.map(r => r.method.toUpperCase()),
+        y: data.summary.map(r => r.exact_match_pct),
+        marker: { color: ["#64748b", "#38bdf8", "#a855f7", "#facc15"] }
+      }], { ...base, title: "Exact Zero-Error Allocation % (Higher is Better)", yaxis: { title: "% Exact" } });
+      document.getElementById("expTable").innerHTML = renderTable(data.summary, [
+        "method", "mean_wrench_err", "max_wrench_err", "mean_ang_err_deg", "exact_match_pct", "mean_power_l2", "mean_iters"
+      ]);
+    }
+
+    async function runExp3() {
+      const alpha = parseFloat(document.getElementById("alphaSlider").value);
+      const res = await fetch("/api/exp3-mission", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ alpha_deg: alpha, t_fail_1: 15.0, t_fail_2: 40.0, fail_2_level: 0.0, duration: 60.0 }),
+      });
+      const { runs } = await res.json();
+      const summary = runs.map(r => ({ scenario: r.label, ...r.metrics }));
+      showExpPanel("Experiment 3: 60s Waypoint Mission (T2 Fails @ 15s, T3 Fails @ 40s)", "exp3_mission.csv", summary);
+      document.getElementById("expPlots").innerHTML = `<div id="p3a" class="h-80"></div><div id="p3b" class="h-80"></div>`;
+      const base = { paper_bgcolor: "#0f172a", plot_bgcolor: "#0f172a", font: { color: "#e2e8f0" }, margin: { t: 36, l: 50, r: 20, b: 45 } };
+      const colors = ["#fb7185", "#94a3b8", "#38bdf8", "#34d399"];
+      Plotly.newPlot("p3a", runs.map((r, i) => ({
+        x: r.history.map(p => p.x),
+        y: r.history.map(p => p.y),
+        name: r.label,
+        mode: "lines",
+        line: { color: colors[i], width: 2.2 }
+      })), { ...base, title: "2D ASV Trajectories under Cascading Faults", xaxis: { title: "X (m)" }, yaxis: { title: "Y (m)", scaleanchor: "x" } });
+      const rpica = runs[runs.length - 1];
+      Plotly.newPlot("p3b", [0, 1, 2, 3].map(i => ({
+        x: rpica.history.map(p => p.t),
+        y: rpica.history.map(p => p.u[i]),
+        name: `T${i + 1}`,
+        mode: "lines"
+      })), { ...base, title: "Aware RPICA Thruster Commands u_i(t) (N)", xaxis: { title: "Time (s)" }, yaxis: { title: "Thrust (N)" } });
+      document.getElementById("expTable").innerHTML = renderTable(summary, [
+        "scenario", "cte_rmse_m", "cte_max_m", "heading_rmse_deg", "mean_wrench_err_n", "total_energy", "waypoints_reached", "singular_fails"
+      ]);
+    }
+
+    async function runExp4() {
+      const res = await fetch("/api/exp4-benchmark?n_calls=5000");
+      const { results } = await res.json();
+      showExpPanel("Experiment 4: Allocation Latency Benchmark (5,000 Calls)", "exp4_latency.csv", results);
+      document.getElementById("expPlots").innerHTML = `<div id="p4a" class="h-72 md:col-span-2"></div>`;
+      Plotly.newPlot("p4a", [
+        { type: "bar", name: "Mean (µs)", x: results.map(r => r.method.toUpperCase()), y: results.map(r => r.mean_us), marker: { color: "#38bdf8" } },
+        { type: "bar", name: "P99 (µs)", x: results.map(r => r.method.toUpperCase()), y: results.map(r => r.p99_us), marker: { color: "#facc15" } },
+      ], { barmode: "group", paper_bgcolor: "#0f172a", plot_bgcolor: "#0f172a", font: { color: "#e2e8f0" }, title: "Allocation Latency (µs)", margin: { t: 36, l: 55, r: 20, b: 40 } });
+      document.getElementById("expTable").innerHTML = renderTable(results, ["method", "calls", "mean_us", "p99_us", "max_loop_hz"]);
+    }
+
+    drawArena();
   </script>
 </body>
 </html>
