@@ -1,13 +1,13 @@
 \documentclass[conference,a4paper,10pt]{IEEEtran}
 
+\usepackage[utf8]{inputenc}
 \usepackage{amsmath,amssymb,amsfonts}
-\usepackage{algorithmic}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{cite}
-\usepackage{hyperref}
 \usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
 
 % IF2123 required footer across all pages
 \pagestyle{fancy}
@@ -29,8 +29,8 @@
   \IEEEauthorblockA{
     Program Studi Teknik Informatika\\
     Sekolah Teknik Elektro dan Informatika\\
-    Institut Teknologi Bandung, Jl. Ganesha 10 Bandung 40132, Indonesia\\
-    \textit{$^{1}$13525054@std.stei.itb.ac.id, $^{2}$your.email@gmail.com}
+    Institut Teknologi Bandung, Jl.\ Ganesha 10 Bandung 40132, Indonesia\\
+    \textit{$^{1}$\href{mailto:13525054@std.stei.itb.ac.id}{13525054@std.stei.itb.ac.id}, $^{2}$\href{mailto:raffifauzihermawan009@gmail.com}{raffifauzihermawan009@gmail.com}}
   }
 }
 
@@ -38,7 +38,7 @@
 \thispagestyle{plain}
 
 \begin{abstract}
-\textit{Over-actuated Autonomous Surface Vehicles (ASVs) equipped with four fixed-azimuth thrusters in an X-configuration rely on control allocation to map three-degree-of-freedom (3-DOF) desired forces and yaw moments into individual actuator commands. This paper formulates thruster allocation through Singular Value Decomposition (SVD), the Moore--Penrose pseudoinverse, and null-space redistribution to address geometric conditioning, thrust saturation, and mid-mission actuator failures. First, we derive exact closed-form singular values and the one-dimensional null space of the $3 \times 4$ thruster configuration matrix $B(\alpha)$, proving analytically that $\alpha = 45^\circ$ minimizes translational anisotropy ($\kappa(B)=1.25$) and that any single-thruster failure preserves full rank ($\operatorname{rank}(B_{\mathrm{eff}})=3$) for all $\alpha \in (0^\circ, 90^\circ)$. Second, we evaluate four allocation schemes---normal-equation inversion, truncated SVD with naive clipping, exact null-space feasibility shifting, and Redistributed Pseudoinverse Control Allocation (RPICA)---within a 3-DOF Fossen hydrodynamic simulator. Across 500 saturated 3-DOF wrenches, RPICA reduces mean wrench error by 19.3\% (from 14.16~N to 11.43~N), cuts force-direction distortion by 41.4\%, and raises exact zero-error allocation from 30.8\% to 46.8\%. Under cascading dual-thruster failures where $\operatorname{rank}(B_{\mathrm{eff}})$ drops to 2, normal equations suffer 400 singular-matrix failures while truncated SVD maintains graceful least-squares tracking at 0.56~m cross-track RMSE with sub-millisecond latency (p99 $\le 420~\mu\text{s}$).}
+\textit{Over-actuated Autonomous Surface Vehicles (ASVs) equipped with four fixed-azimuth thrusters in an X-configuration rely on control allocation to map three-degree-of-freedom (3-DOF) desired forces and yaw moments into individual actuator commands. This paper formulates thruster allocation through Singular Value Decomposition (SVD), the Moore--Penrose pseudoinverse, and null-space redistribution to address geometric conditioning, thrust saturation, and mid-mission actuator failures. First, we derive exact closed-form singular values and the one-dimensional null space of the $3 \times 4$ thruster configuration matrix $B(\alpha)$, proving analytically that $\alpha = 45^\circ$ minimizes translational anisotropy ($\kappa(B) = 1.25$) and that any single-thruster failure preserves full rank ($\operatorname{rank}(B_{\mathrm{eff}}) = 3$) for all $\alpha \in (0^\circ, 90^\circ)$. Second, we evaluate four allocation schemes---normal-equation inversion, truncated SVD with naive clipping, exact null-space feasibility shifting, and Redistributed Pseudoinverse Control Allocation (RPICA)---within a 3-DOF Fossen hydrodynamic simulator. Across 500 saturated 3-DOF wrenches, RPICA reduces mean wrench error by 19.3\% (from 14.16~N to 11.43~N), cuts force-direction distortion by 41.4\%, and raises exact zero-error allocation from 30.8\% to 46.8\%. Under cascading dual-thruster failures where $\operatorname{rank}(B_{\mathrm{eff}})$ drops to 2, normal equations suffer 400 singular-matrix failures while truncated SVD maintains graceful least-squares tracking at 0.56~m cross-track error root-mean-square (RMSE) with sub-millisecond latency (p99 $\le 696.47~\mu\text{s}$)}
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -46,27 +46,38 @@ Autonomous Surface Vehicle, control allocation, Moore--Penrose pseudoinverse, nu
 \end{IEEEkeywords}
 
 \section{Introduction}
-Autonomous Surface Vehicles (ASVs) play an expanding role in hydrographic surveying, maritime inspection, and autonomous competition missions. To maneuver accurately under wind and current disturbances without rudders, modern competition-class ASVs frequently employ four fixed-azimuth thrusters arranged in a symmetric X-configuration. Because horizontal surface motion spans three degrees of freedom (surge $F_x$, sway $F_y$, and yaw moment $M_z$) while four actuators supply thrust ($m = 4 > 3$), the vessel is \textit{over-actuated}.
+Autonomous Surface Vehicles (ASVs) play an expanding role in hydrographic surveying, maritime inspection, and autonomous competition missions. To maneuver accurately under wind and current disturbances without rudders, modern competition-class ASVs frequently employ four fixed-azimuth thrusters arranged in a symmetric X-configuration. Because horizontal surface motion spans three degrees of freedom (3-DOF)---surge force $F_x$, sway force $F_y$, and yaw moment $M_z$---while four actuators supply thrust ($m = 4 > 3$), the vessel is \textit{over-actuated}.
 
 In a hierarchical marine control architecture \cite{johansen2013}, a high-level guidance and motion controller computes a desired generalized force vector (wrench) $\boldsymbol{\tau} = [F_x, F_y, M_z]^T \in \mathbb{R}^3$, and a dedicated \textit{control allocator} resolves the underdetermined linear system $B\mathbf{u} = \boldsymbol{\tau}$ into individual thruster forces $\mathbf{u} \in \mathbb{R}^4$. Standard textbook solutions invert the Gram matrix via normal equations, $\mathbf{u} = B^T(BB^T)^{-1}\boldsymbol{\tau}$, and clamp violating outputs to physical bounds $[u_{\min}, u_{\max}]$. However, this naive approach suffers from three linear-algebraic pitfalls: (1) squaring the condition number $\kappa(BB^T) = \kappa(B)^2$ amplifies floating-point error near extreme mounting angles; (2) naive clipping ignores the null space $\mathcal{N}(B)$ and introduces severe force-direction distortion; and (3) cascading thruster failures reduce $\operatorname{rank}(B_{\mathrm{eff}}) < 3$, making $BB^T$ singular and crashing the allocator.
 
-This paper applies core concepts from Linear Algebra and Geometry---underdetermined linear systems, matrix rank, determinants, SVD, the Moore--Penrose pseudoinverse, and fundamental subspaces---to build a fault-tolerant ASV thruster allocator. Specifically, our contributions are:
+This paper applies core concepts from Linear Algebra and Geometry---underdetermined linear systems, matrix rank, determinants, Singular Value Decomposition (SVD), the Moore--Penrose pseudoinverse, and fundamental subspaces---to build a fault-tolerant ASV thruster allocator. Specifically, our contributions are:
 \begin{enumerate}
   \item An exact analytical SVD, condition-number, and determinant controllability proof for a 4-thruster X-configuration ASV across mounting angles $\alpha \in (0^\circ, 90^\circ)$ and actuator fault states.
-  \item Implementation and comparison of four linear-algebraic allocators (Normal Equations, Truncated SVD-Clip, Null-Space Shifting, and iterative RPICA) coupled with a 3-DOF Fossen Runge--Kutta (RK4) vessel simulator and interactive web testbed.
+  \item Implementation and comparison of four linear-algebraic allocators---Normal Equations, Truncated SVD with naive clipping (SVD-Clip), Null-Space Feasibility Shifting, and iterative Redistributed Pseudoinverse Control Allocation (RPICA)---coupled with a 3-DOF Fossen fourth-order Runge--Kutta (RK4) vessel simulator and interactive web testbed.
   \item Quantitative evaluation of geometric sensitivity, saturation accuracy, closed-loop fault recovery under single and dual failures, and real-time computational latency.
 \end{enumerate}
 
 \section{Theoretical Background}
 
 \subsection{3-DOF ASV Hydrodynamics and Configuration Matrix}
-Following Fossen's marine craft notation \cite{fossen2021}, let $\boldsymbol{\eta} = [x, y, \psi]^T$ denote the earth-fixed vessel position and heading, and $\boldsymbol{\nu} = [u, v, r]^T$ denote body-fixed surge, sway, and yaw velocities. Planar vessel dynamics are governed by
+Following Fossen's marine craft notation \cite{fossen2021}, let $\boldsymbol{\eta} = [x, y, \psi]^T$ denote the earth-fixed vessel position and heading, and $\boldsymbol{\nu} = [u, v, r]^T$ denote body-fixed surge, sway, and yaw velocities. Planar vessel dynamics are governed by (\ref{eq:fossen}):
 \begin{equation}
-  \dot{\boldsymbol{\eta}} = R(\psi)\boldsymbol{\nu}, \qquad
-  M\dot{\boldsymbol{\nu}} + C(\boldsymbol{\nu})\boldsymbol{\nu} + D(\boldsymbol{\nu})\boldsymbol{\nu} = \boldsymbol{\tau}_{\mathrm{act}} + \boldsymbol{\tau}_{\mathrm{env}},
+  \begin{aligned}
+    \dot{\boldsymbol{\eta}} &= R(\psi)\boldsymbol{\nu}, \\
+    M\dot{\boldsymbol{\nu}} + C(\boldsymbol{\nu})\boldsymbol{\nu} + D(\boldsymbol{\nu})\boldsymbol{\nu} &= \boldsymbol{\tau}_{\mathrm{act}} + \boldsymbol{\tau}_{\mathrm{env}},
+  \end{aligned}
   \label{eq:fossen}
 \end{equation}
-where $R(\psi) \in SO(2) \times \{1\}$ is the planar rotation matrix, $M$ is the diagonal rigid-body plus added-mass inertia matrix, $C(\boldsymbol{\nu})$ is the Coriolis--centripetal matrix, $D(\boldsymbol{\nu}) = D_{\mathrm{lin}} + D_{\mathrm{quad}}\operatorname{diag}(|\boldsymbol{\nu}|)$ represents hydrodynamic damping, and $\boldsymbol{\tau}_{\mathrm{env}}$ models ocean currents.
+where $R(\psi) \in SO(3)$, given explicitly in (\ref{eq:rot}), is the planar yaw rotation matrix mapping body-fixed velocities to the earth-fixed frame:
+\begin{equation}
+  R(\psi) = \begin{bmatrix}
+    \cos\psi & -\sin\psi & 0 \\
+    \sin\psi & \cos\psi  & 0 \\
+    0        & 0         & 1
+  \end{bmatrix}.
+  \label{eq:rot}
+\end{equation}
+Here $M = \operatorname{diag}(m_{11}, m_{22}, m_{33})$ is the diagonal rigid-body plus added-mass inertia matrix, $C(\boldsymbol{\nu})\boldsymbol{\nu} = [-m_{22}vr,\; m_{11}ur,\; (m_{22}-m_{11})uv]^T$ is the Coriolis--centripetal coupling vector, $D(\boldsymbol{\nu}) = D_{\mathrm{lin}} + D_{\mathrm{quad}}\operatorname{diag}(|\boldsymbol{\nu}|)$ represents hydrodynamic damping, and $\boldsymbol{\tau}_{\mathrm{env}}$ models ocean currents.
 
 Consider four thrusters mounted symmetrically at $(\pm l_x, \pm l_y)$ with azimuth angle $\alpha \in (0, \pi/2)$: front-left ($+l_x, -l_y, +\alpha$), front-right ($+l_x, +l_y, -\alpha$), rear-left ($-l_x, -l_y, -\alpha$), and rear-right ($-l_x, +l_y, +\alpha$). Since thruster $i$ produces torque $M_{z,i} = x_i F_{y,i} - y_i F_{x,i}$, defining the effective moment arm $d(\alpha) = l_x\sin\alpha + l_y\cos\alpha$ yields the thruster configuration matrix $B(\alpha) \in \mathbb{R}^{3 \times 4}$:
 \begin{equation}
@@ -80,16 +91,19 @@ Consider four thrusters mounted symmetrically at $(\pm l_x, \pm l_y)$ with azimu
 The mapping from thrust commands $\mathbf{u} = [u_1, u_2, u_3, u_4]^T$ to body wrench is the linear system $\boldsymbol{\tau} = B(\alpha)\mathbf{u}$.
 
 \subsection{Analytical SVD, Condition Number, and Null Space}
-By the Singular Value Decomposition theorem \cite{golub2013,anton2013}, any real matrix $B \in \mathbb{R}^{3 \times 4}$ factors as $B = U\Sigma V^T$, where $U \in \mathbb{R}^{3 \times 3}$ and $V \in \mathbb{R}^{4 \times 4}$ are orthogonal matrices and $\Sigma \in \mathbb{R}^{3 \times 4}$ contains non-negative singular values $\sigma_1 \ge \sigma_2 \ge \sigma_3 \ge 0$.
+By the SVD theorem \cite{golub2013,anton2013}, any real matrix $B \in \mathbb{R}^{3 \times 4}$ factors as $B = U\Sigma V^T$, where $U \in \mathbb{R}^{3 \times 3}$ and $V \in \mathbb{R}^{4 \times 4}$ are orthogonal matrices and $\Sigma \in \mathbb{R}^{3 \times 4}$ contains non-negative singular values $\sigma_1 \ge \sigma_2 \ge \sigma_3 \ge 0$.
 
 Inspecting (\ref{eq:Bmatrix}), the three rows $\mathbf{r}_1, \mathbf{r}_2, \mathbf{r}_3$ are mutually orthogonal ($\mathbf{r}_i \cdot \mathbf{r}_j = 0$ for $i \neq j$). Therefore, $BB^T$ is diagonal with entries equal to $\|\mathbf{r}_i\|_2^2$, giving exact closed-form singular values for $\alpha \in (0, \pi/2)$:
 \begin{equation}
-  \sigma_x = 2\cos\alpha, \quad \sigma_y = 2\sin\alpha, \quad \sigma_\psi = 2(l_x\sin\alpha + l_y\cos\alpha).
+  \begin{aligned}
+    \sigma_x &= 2\cos\alpha, \qquad \sigma_y = 2\sin\alpha, \\
+    \sigma_\psi &= 2(l_x\sin\alpha + l_y\cos\alpha).
+  \end{aligned}
   \label{eq:sv_closed}
 \end{equation}
 The 2-norm condition number $\kappa(B) = \sigma_{\max}/\sigma_{\min}$ quantifies sensitivity to command perturbations and actuator limits. As $\alpha \to 0^\circ$ or $\alpha \to 90^\circ$, $\sigma_{\min} \to 0$ and $\kappa(B) \to \infty$, inducing geometric singularities. Setting $\alpha = 45^\circ$ balances surge and sway authority ($\sigma_x = \sigma_y = \sqrt{2}$).
 
-By the Rank--Nullity Theorem, $\operatorname{rank}(B) + \dim\mathcal{N}(B) = 4$. Since $\operatorname{rank}(B) = 3$ for $\alpha \in (0^\circ, 90^\circ)$, the null space $\mathcal{N}(B)$ is one-dimensional and spanned by the fourth right singular vector:
+By the Rank--Nullity Theorem, $\operatorname{rank}(B) + \dim\mathcal{N}(B) = 4$. Since $\operatorname{rank}(B) = 3$ for $\alpha \in (0^\circ, 90^\circ)$, the null space $\mathcal{N}(B)$ is one-dimensional and spanned by the fourth right singular vector in (\ref{eq:nullvec}):
 \begin{equation}
   \mathbf{v}_4 = \frac{1}{2}\begin{bmatrix} 1 & 1 & -1 & -1 \end{bmatrix}^T, \qquad B(\alpha)\mathbf{v}_4 = \mathbf{0}.
   \label{eq:nullvec}
@@ -97,7 +111,7 @@ By the Rank--Nullity Theorem, $\operatorname{rank}(B) + \dim\mathcal{N}(B) = 4$.
 Physically, adding $c\mathbf{v}_4$ drives bow and stern thruster pairs in opposition with zero net force or torque.
 
 \subsection{Minimum-Energy Allocation via Weighted SVD Pseudoinverse}
-Minimum-energy allocation solves the quadratic program
+Minimum-energy allocation solves the quadratic program in (\ref{eq:qp}),
 \begin{equation}
   \min_{\mathbf{u} \in \mathbb{R}^4} \frac{1}{2}\mathbf{u}^T W \mathbf{u} \quad \text{subject to} \quad B\mathbf{u} = \boldsymbol{\tau},
   \label{eq:qp}
@@ -107,13 +121,13 @@ where $W = \operatorname{diag}(w_1, w_2, w_3, w_4) \succ 0$ is a positive-defini
   \mathbf{u}^* = W^{-1/2}\tilde{B}^+\boldsymbol{\tau} = W^{-1/2}(V\Sigma^+ U^T)\boldsymbol{\tau},
   \label{eq:svd_pinv}
 \end{equation}
-where $\Sigma^+$ replaces each $\sigma_i > \epsilon_{\mathrm{tol}}$ with $1/\sigma_i$ and sets $\sigma_i \le \epsilon_{\mathrm{tol}}$ to zero. Unlike normal equations, (\ref{eq:svd_pinv}) avoids squaring $\kappa(B)$ and seamlessly computes the least-squares projection onto $\operatorname{Col}(B)$ when $\operatorname{rank}(B) < 3$.
+where $\Sigma^+$ replaces each $\sigma_i > \epsilon_{\mathrm{tol}}$ with $1/\sigma_i$ and sets $\sigma_i \le \epsilon_{\mathrm{tol}}$ to zero. Unlike normal equations, (\ref{eq:svd_pinv}) avoids squaring $\kappa(B)$ and computes the least-squares projection onto $\operatorname{Col}(B)$ when $\operatorname{rank}(B) < 3$.
 
 \subsection{Saturation Handling: Null-Space Shifting and RPICA}
 Because every thruster is bounded by $u_{\min} \le u_i \le u_{\max}$, unconstrained solutions $\mathbf{u}^*$ frequently violate limits. Two subspace methods resolve saturation without iterative quadratic-programming solvers:
 \begin{enumerate}
-  \item \textbf{Null-Space Feasibility Shift:} Since $B(\mathbf{u}^* + c\mathbf{v}_4) = \boldsymbol{\tau}$ for any $c \in \mathbb{R}$, we intersect the four linear box inequalities $u_{\min} \le u_i^* + c v_{4,i} \le u_{\max}$ to obtain a feasible interval $[c_{\mathrm{low}}, c_{\mathrm{high}}]$. Whenever $c_{\mathrm{low}} \le c_{\mathrm{high}}$, choosing $c^* = \operatorname{clip}(0, c_{\mathrm{low}}, c_{\mathrm{high}})$ achieves \textit{exact zero wrench error} with minimal energy overhead.
-  \item \textbf{Redistributed Pseudoinverse Control Allocation (RPICA) \cite{bordignon1996}:} Starting with active thruster set $\mathcal{F} = \{1, 2, 3, 4\}$ and residual wrench $\boldsymbol{\tau}_{\mathrm{rem}} = \boldsymbol{\tau}$, RPICA computes $\mathbf{u}_{\mathcal{F}} = B_{\mathcal{F}}^+\boldsymbol{\tau}_{\mathrm{rem}}$ via truncated SVD. If the most violated thruster $i^* \in \mathcal{F}$ exceeds $[u_{\min}, u_{\max}]$, it is locked at its bound $\bar{u}_{i^*}$, its contribution is subtracted ($\boldsymbol{\tau}_{\mathrm{rem}} \leftarrow \boldsymbol{\tau}_{\mathrm{rem}} - \mathbf{b}_{i^*}\bar{u}_{i^*}$), column $i^*$ is removed from $\mathcal{F}$, and the loop repeats (at most $m = 4$ iterations).
+  \item \textbf{Null-Space Feasibility Shift:} Using $\mathbf{v}_4$ from (\ref{eq:nullvec}), $B(\mathbf{u}^* + c\mathbf{v}_4) = \boldsymbol{\tau}$ holds for any $c \in \mathbb{R}$. Intersecting the four linear box inequalities $u_{\min} \le u_i^* + c v_{4,i} \le u_{\max}$ gives a feasible interval $[c_{\mathrm{low}}, c_{\mathrm{high}}]$. Whenever $c_{\mathrm{low}} \le c_{\mathrm{high}}$, choosing $c^* = \operatorname{clip}(0, c_{\mathrm{low}}, c_{\mathrm{high}})$ achieves \textit{exact zero wrench error} with minimal energy overhead.
+  \item \textbf{RPICA \cite{bordignon1996}:} Starting with active thruster set $\mathcal{F} = \{1, 2, 3, 4\}$ and residual wrench $\boldsymbol{\tau}_{\mathrm{rem}} = \boldsymbol{\tau}$, RPICA computes $\mathbf{u}_{\mathcal{F}} = B_{\mathcal{F}}^+\boldsymbol{\tau}_{\mathrm{rem}}$ via truncated SVD. If the most violated thruster $i^* \in \mathcal{F}$ exceeds $[u_{\min}, u_{\max}]$, it is locked at its bound $\bar{u}_{i^*}$, its contribution is subtracted ($\boldsymbol{\tau}_{\mathrm{rem}} \leftarrow \boldsymbol{\tau}_{\mathrm{rem}} - \mathbf{b}_{i^*}\bar{u}_{i^*}$), column $i^*$ is removed from $\mathcal{F}$, and the loop repeats (at most $m = 4$ iterations).
 \end{enumerate}
 
 \subsection{Fault Modeling and Rank-Based Controllability Proof}
@@ -129,50 +143,70 @@ Actuator degradation is modeled via a diagonal health matrix $E = \operatorname{
 \textit{Proof:} Deleting column 2 ($T_2$) and expanding along the first row of $B_{-2}(\alpha)$ yields $\det(B_{-2}) = 4\cos\alpha\sin\alpha\,d(\alpha)$. By symmetry of column sign patterns in (\ref{eq:Bmatrix}), deleting any other column changes at most the sign of the determinant, preserving $|\det(B_{-k})| = 4\cos\alpha\sin\alpha\,d(\alpha)$. Because $\cos\alpha > 0$, $\sin\alpha > 0$, and $d(\alpha) > 0$ on $(0^\circ, 90^\circ)$, $\operatorname{rank}(B_{\mathrm{eff}}) = 3$, proving full 3-DOF omnidirectional controllability despite total loss of any single thruster. If a second thruster fails, $\operatorname{rank}(B_{\mathrm{eff}}) = 2 < 3$, and exact 3-DOF decoupling is impossible; however, truncated SVD still yields the minimum-norm least-squares wrench approximation.
 
 \section{Methodology and Simulation Setup}
-We implemented the mathematical engine (`asv_engine.py`) in Python using NumPy, served via a FastAPI backend (`app.py`) and an interactive HTML5 Canvas/Plotly frontend (`index.html`). The web lab supports real-time click-to-navigate waypoint control, interactive $\alpha$-angle sweeps, mid-mission thruster kill switches, and CSV export. Table~\ref{tab:params} lists the simulated ASV parameters representative of a 1.5~m competition-class hull.
+
+\subsection{Software Architecture and Parameters}
+We implemented the mathematical engine (\texttt{asv\_engine.py}) in Python using NumPy, served via a FastAPI backend (\texttt{app.py}) and an interactive HTML5 Canvas/Plotly frontend (\texttt{index.html}). The web lab supports real-time click-to-navigate waypoint control, interactive $\alpha$-angle sweeps, mid-mission thruster kill switches, and comma-separated values (CSV) export.
+All benchmarks were executed on Ubuntu 24.04 LTS (12th Gen Intel(R) Core(TM) i5-1235U) using Python 3.13.13 and NumPy 2.5.5. Table~\ref{tab:params} lists the simulated ASV parameters representative of a 1.5~m competition-class hull.
 
 \begin{table}[!t]
   \renewcommand{\arraystretch}{1.15}
+  \setlength{\tabcolsep}{3pt}
   \caption{Simulated 3-DOF X-Configuration ASV Parameters}
   \label{tab:params}
   \centering
+  \small
+  \resizebox{\columnwidth}{!}{%
   \begin{tabular}{@{}lll@{}}
     \toprule
     \textbf{Parameter} & \textbf{Symbol} & \textbf{Value} \\
     \midrule
-    Thruster offsets & $(l_x, l_y)$ & $(0.45\text{ m},\, 0.35\text{ m})$ \\
-    Nominal azimuth angle & $\alpha$ & $45^\circ$ (swept $5^\circ$--$85^\circ$) \\
-    Thrust bounds & $[u_{\min}, u_{\max}]$ & $[-30\text{ N},\, +40\text{ N}]$ \\
+    Thruster offsets & $(l_x, l_y)$ & $(0.45~\text{m},\, 0.35~\text{m})$ \\
+    Nominal angle & $\alpha$ & $45^\circ$ (swept $5^\circ$--$85^\circ$) \\
+    Thrust bounds & $[u_{\min}, u_{\max}]$ & $[-30~\text{N},\, +40~\text{N}]$ \\
     Inertia matrix & $M$ & $\operatorname{diag}(28.0,\, 35.0,\, 4.5)$ \\
     Linear damping & $D_{\mathrm{lin}}$ & $\operatorname{diag}(14.0,\, 22.0,\, 3.2)$ \\
     Quadratic damping & $D_{\mathrm{quad}}$ & $\operatorname{diag}(6.0,\, 12.0,\, 1.5)$ \\
-    Current disturbance & $\boldsymbol{\tau}_{\mathrm{env}}$ & $[-3.0\text{ N},\, 4.5\text{ N},\, 0.8\text{ N}\cdot\text{m}]^T$ \\
-    RK4 integration step & $\Delta t$ & $0.05\text{ s}$ ($20\text{ Hz}$) \\
+    Current wrench & $\boldsymbol{\tau}_{\mathrm{env}}$ & $[-3.0,\, 4.5,\, 0.8]^T$~(N, N, N$\cdot$m) \\
+    RK4 step & $\Delta t$ & $0.05~\text{s}$ ($20~\text{Hz}$) \\
     \bottomrule
-  \end{tabular}
+  \end{tabular}%
+  }
 \end{table}
+
+\subsection{Guidance Law and Experimental Protocol}
+At each simulation tick, the earth-fixed position error $\mathbf{e}_w = \mathbf{p}_{\mathrm{wp}} - \mathbf{p}$ is rotated into the body frame via $\mathbf{e}_b = R_2(\psi)^T \mathbf{e}_w$, where $R_2(\psi)$ is the upper-left $2 \times 2$ block of $R(\psi)$ in (\ref{eq:rot}). Desired translational force and yaw torque follow the saturated proportional-derivative (PD) law in (\ref{eq:pd}):
+\begin{equation}
+  \begin{aligned}
+    \mathbf{f}_b &= k_{p,p}\mathbf{e}_b - k_{d,v}\boldsymbol{\nu}_{1:2}, \\
+    M_z &= \operatorname{clip}\!\left(k_{p,\psi} e_\psi - k_{d,\psi} r,\,-22,\,22\right),
+  \end{aligned}
+  \label{eq:pd}
+\end{equation}
+with $\|\mathbf{f}_b\|_2$ capped at $62~\text{N}$ and gains $k_{p,p}=12.0$, $k_{d,v}=14.0$, $k_{p,\psi}=16.0$, and $k_{d,\psi}=7.0$.
 
 Four reproducible experiments validate the framework:
 \begin{itemize}
-  \item \textbf{Experiment 1 (Angle Sweep):} Evaluate $\sigma_x, \sigma_y, \sigma_\psi$, $\kappa(B)$, $\kappa(B_{-2})$, $|\det(B_{-2})|$, and single-precision (`float32`) allocation error across $\alpha \in [5^\circ, 85^\circ]$.
+  \item \textbf{Experiment 1 (Angle Sweep):} Evaluate $\sigma_x, \sigma_y, \sigma_\psi$, $\kappa(B)$, $\kappa(B_{-2})$, $|\det(B_{-2})|$, and single-precision (\texttt{float32}) allocation error across $\alpha \in [5^\circ, 85^\circ]$.
   \item \textbf{Experiment 2 (Saturation Stress Test):} Command 500 3-DOF wrenches spanning $F_x \in [-80, 120]$~N, $F_y \in [-70, 70]$~N, and $M_z \in [-35, 35]$~N$\cdot$m at $\alpha = 45^\circ$, comparing wrench error $\|\Delta\boldsymbol{\tau}\|_2$, translational force direction error (deg), exact-match rate (\%), and power proxy $\|\mathbf{u}\|_2^2$.
-  \item \textbf{Experiment 3 (Closed-Loop Fault Missions):} Track a $20\text{ m} \times 20\text{ m}$ square waypoint path for $60\text{ s}$ under steady cross-current $\boldsymbol{\tau}_{\mathrm{env}}$ with two scenarios: (3A) single failure of $T_2$ at $t=15\text{ s}$, and (3B) cascading failure adding total loss of $T_3$ at $t=40\text{ s}$ ($\operatorname{rank} 3 \to 2$).
+  \item \textbf{Experiment 3 (Closed-Loop Fault Missions):} Track a $20~\text{m} \times 20~\text{m}$ square waypoint path for $60~\text{s}$ under steady cross-current $\boldsymbol{\tau}_{\mathrm{env}}$ with two scenarios: (3A) single failure of $T_2$ at $t=15~\text{s}$, and (3B) cascading failure adding total loss of $T_3$ at $t=40~\text{s}$ ($\operatorname{rank} 3 \to 2$).
   \item \textbf{Experiment 4 (Latency Benchmark):} Time 5,000 randomized allocations to measure mean and 99th-percentile latency ($\mu\text{s}$).
 \end{itemize}
 
 \section{Experimental Results and Discussion}
 
 \subsection{Experiment 1: Mounting Geometry and Numerical Conditioning}
-Table~\ref{tab:exp1} confirms the exact analytical singular values in (\ref{eq:sv_closed}) and determinant values in (\ref{eq:det_proof}). The minimum condition number occurs at $\alpha = 45^\circ$ for both the healthy vessel ($\kappa(B) = 1.2500$) and the single-fault state ($\kappa(B_{-2}) = 2.1980$), coinciding with the maximum faulted determinant $|\det(B_{-2})| = 1.1314$. Toward $\alpha = 5^\circ$ and $85^\circ$, $\kappa(B)$ rises ninefold to $11.4301$. In single-precision arithmetic (`float32`), simulating resource-constrained microcontrollers, normal equations exhibit up to $10.6\times$ higher numerical error than SVD at $\alpha = 5^\circ$ ($1.95 \times 10^{-5}$ vs.\ $1.85 \times 10^{-6}$) and $8.4\times$ higher error at $\alpha = 85^\circ$.
+Table~\ref{tab:exp1} and Fig.~\ref{fig:exp1} confirm the exact analytical singular values in (\ref{eq:sv_closed}) and determinant values in (\ref{eq:det_proof}). The minimum condition number occurs at $\alpha = 45^\circ$ for both the healthy vessel ($\kappa(B) = 1.2500$) and the single-fault state ($\kappa(B_{-2}) = 2.1980$), coinciding with the maximum faulted determinant $|\det(B_{-2})| = 1.1314$. Toward $\alpha = 5^\circ$ and $85^\circ$, $\kappa(B)$ rises ninefold to $11.4301$. In single-precision arithmetic (\texttt{float32}), simulating resource-constrained microcontrollers, normal equations exhibit $10.6\times$ higher numerical error than SVD at $\alpha = 5^\circ$ ($1.95 \times 10^{-5}$ vs.\ $1.85 \times 10^{-6}$) and $8.4\times$ higher error at $\alpha = 85^\circ$.
 
 \begin{table*}[!t]
   \renewcommand{\arraystretch}{1.15}
-  \caption{Experiment 1: Singular Values, Condition Numbers, Faulted Determinant, and Float32 Error Across Mounting Angle $\alpha$}
+  \setlength{\tabcolsep}{5pt}
+  \caption{Experiment 1: Singular Values, Condition Numbers, Faulted Determinant, and \texttt{float32} Error Across Mounting Angle $\alpha$}
   \label{tab:exp1}
   \centering
+  \resizebox{\textwidth}{!}{%
   \begin{tabular}{@{}ccccccccc@{}}
     \toprule
-    $\alpha$ ($^\circ$) & $\sigma_x$ & $\sigma_y$ & $\sigma_\psi$ & $\kappa(B)$ & $\kappa(B_{-2})$ & $|\det(B_{-2})|$ & Normal-Eq `f32` Err & SVD `f32` Err \\
+    $\alpha$ ($^\circ$) & $\sigma_x$ & $\sigma_y$ & $\sigma_\psi$ & $\kappa(B)$ & $\kappa(B_{-2})$ & $|\det(B_{-2})|$ & Normal-Eq \texttt{f32} Err & SVD \texttt{f32} Err \\
     \midrule
     5  & 1.9924 & 0.1743 & 0.7758 & 11.4301 & 14.2454 & 0.1347 & $1.95 \times 10^{-5}$ & $1.85 \times 10^{-6}$ \\
     15 & 1.9319 & 0.5176 & 0.9091 & 3.7321  & 4.9390  & 0.4545 & $1.58 \times 10^{-6}$ & $3.41 \times 10^{-6}$ \\
@@ -182,51 +216,64 @@ Table~\ref{tab:exp1} confirms the exact analytical singular values in (\ref{eq:s
     75 & 0.5176 & 1.9319 & 1.0505 & 3.7321  & 4.8990  & 0.5253 & $2.18 \times 10^{-6}$ & $2.18 \times 10^{-6}$ \\
     85 & 0.1743 & 1.9924 & 0.9576 & 11.4301 & 14.3000 & 0.1663 & $3.35 \times 10^{-5}$ & $3.97 \times 10^{-6}$ \\
     \bottomrule
-  \end{tabular}
+  \end{tabular}%
+  }
 \end{table*}
 
-% Uncomment once you export the Plotly PNG from Exp 1 in the web app:
-% \begin{figure}[!t]
-%   \centering
-%   \includegraphics[width=\columnwidth]{fig_exp1_cond.png}
-%   \caption{Singular values and condition number $\kappa(B)$ versus mounting angle $\alpha$ for healthy and single-fault states.}
-%   \label{fig:exp1}
-% \end{figure}
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig_exp1_sv.png}\\[0.4em]
+  \includegraphics[width=\columnwidth]{fig_exp1_cond.png}
+  \caption{Experiment 1: analytical singular values (top) and condition number $\kappa(B)$ (bottom) across mounting angle $\alpha$.}
+  \label{fig:exp1}
+\end{figure}
 
 \subsection{Experiment 2: Saturation Stress Test}
-Table~\ref{tab:exp2} summarizes allocator performance across 500 3-DOF wrenches at $\alpha = 45^\circ$. Naive clipping (both Normal-Eq and SVD-Clip) produces identical outputs when $B$ is full rank, achieving zero wrench error on only 30.80\% of test cases with a mean error of 14.1571~N and mean directional distortion of $2.419^\circ$. Exploiting $\mathbf{v}_4 \in \mathcal{N}(B)$ via exact null-space shifting immediately expands the zero-error feasible set to 46.80\% (a +51.9\% relative gain) and cuts angular force error by 41.8\% to $1.408^\circ$. Iterative RPICA achieves the lowest overall mean wrench error (11.4280~N, a 19.3\% reduction) and lowest worst-case error (55.0082~N) in an average of 2.39 SVD iterations, at the expected trade-off of +14.4\% higher mean actuator effort $\|\mathbf{u}\|_2^2$ because unsaturated thrusters absorb redistributed load.
+Table~\ref{tab:exp2} and Fig.~\ref{fig:exp2} summarize allocator performance across 500 3-DOF wrenches at $\alpha = 45^\circ$. Naive clipping (both Normal-Eq and SVD-Clip) produces identical outputs when $B$ is full rank, achieving zero wrench error on 30.80\% of test cases with a mean error of 14.1571~N and mean directional distortion of $2.419^\circ$. Exploiting $\mathbf{v}_4 \in \mathcal{N}(B)$ via exact null-space shifting expands the zero-error feasible set to 46.80\% (a +51.9\% relative gain) and cuts angular force error by 41.8\% to $1.408^\circ$. Iterative RPICA achieves the lowest overall mean wrench error (11.4280~N, a 19.3\% reduction) and lowest worst-case error (55.0082~N) in an average of 2.39 SVD iterations, at the expected trade-off of +14.4\% higher mean actuator effort $\|\mathbf{u}\|_2^2$ because unsaturated thrusters absorb redistributed load.
 
 \begin{table}[!t]
   \renewcommand{\arraystretch}{1.15}
-  \caption{Experiment 2: Saturation Stress Test (500 3-DOF Wrenches, $\alpha=45^\circ$)}
+  \setlength{\tabcolsep}{3pt}
+  \caption{Experiment 2: Saturation Stress Test (500 Wrenches, $\alpha=45^\circ$)}
   \label{tab:exp2}
   \centering
+  \resizebox{\columnwidth}{!}{%
   \begin{tabular}{@{}lccccc@{}}
     \toprule
     \textbf{Method} & \textbf{Mean Err} & \textbf{Max Err} & \textbf{Ang Err} & \textbf{Exact} & \textbf{Power} \\
      & (N) & (N) & ($^\circ$) & (\%) & ($\|\mathbf{u}\|_2^2$) \\
     \midrule
-    Normal-Eq & 14.1571 & 57.0982 & 2.419 & 30.80 & 2489.73 \\
-    SVD-Clip  & 14.1571 & 57.0982 & 2.419 & 30.80 & 2489.73 \\
+    Normal-Eq  & 14.1571 & 57.0982 & 2.419 & 30.80 & 2489.73 \\
+    SVD-Clip   & 14.1571 & 57.0982 & 2.419 & 30.80 & 2489.73 \\
     Null-Space & 11.5239 & 55.2439 & \textbf{1.408} & \textbf{46.80} & 2840.84 \\
-    RPICA     & \textbf{11.4280} & \textbf{55.0082} & 1.417 & \textbf{46.80} & 2849.36 \\
+    RPICA      & \textbf{11.4280} & \textbf{55.0082} & 1.417 & \textbf{46.80} & 2849.36 \\
     \bottomrule
-  \end{tabular}
+  \end{tabular}%
+  }
 \end{table}
 
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig_exp2_err.png}
+  \caption{Experiment 2: mean wrench tracking error $\|\Delta\boldsymbol{\tau}\|_2$ across 500 saturated 3-DOF wrenches at $\alpha = 45^\circ$.}
+  \label{fig:exp2}
+\end{figure}
+
 \subsection{Experiment 3: Closed-Loop Fault-Tolerant Waypoint Missions}
-Table~\ref{tab:exp3} reports tracking metrics for both single-fault (3A) and cascading dual-fault (3B) missions. Three key findings emerge:
+Table~\ref{tab:exp3} and Fig.~\ref{fig:exp3} report tracking metrics, including cross-track error (CTE) root-mean-square (RMSE), for both single-fault (3A) and cascading dual-fault (3B) missions. Three key findings emerge:
 \begin{enumerate}
-  \item \textbf{Impact of Fault-Aware Reconfiguration (3A):} Without updating $B_{\mathrm{eff}}$, the fault-unaware SVD allocator suffers severe cross-track drift (2.7627~m RMSE, 5.3362~m peak error) and completes only 2 waypoints due to uncompensated yaw torque from the missing $T_2$. Updating $B_{\mathrm{eff}} = BE$ cuts cross-track RMSE by 84.3\% to 0.4336~m and reaches 5 waypoints, confirming Proposition~1 in closed loop.
-  \item \textbf{Graceful Degradation Under Rank Loss (3B):} When $T_3$ fails at $t=40\text{ s}$, $\operatorname{rank}(B_{\mathrm{eff}})$ drops from 3 to 2. The normal-equation solver encounters a singular Gram matrix on every remaining control tick (400 singular failures), zeroing thrust and letting the ocean current push the hull off course (23.95~N mean wrench error). By contrast, truncated SVD incurs \textbf{zero} numerical failures, holding 0.5569~m CTE RMSE and reaching 5 waypoints.
-  \item \textbf{Insight on Unweighted RPICA Under Faults:} Interestingly, once $T_2$ fails ($\dim\mathcal{N}(B_{\mathrm{eff}})=0$), fault-aware SVD-Clip outperforms unweighted RPICA in closed-loop CTE (0.43~m vs.\ 0.61~m in 3A; 0.56~m vs.\ 0.81~m in 3B). When zero null-space redundancy remains and a healthy thruster saturates, RPICA locks that column and solves an overdetermined rank-2 least-squares subproblem across $[F_x, F_y, M_z]^T$. Because yaw moment $M_z$ ($\le 22~\text{N}\cdot\text{m}$) has smaller numeric magnitude than surge/sway forces ($\le 62~\text{N}$), unweighted least squares sacrifices heading authority ($54.26^\circ$ vs.\ $43.10^\circ$ heading RMSE) to reduce translational residual. This demonstrates that fault-mode RPICA should pair with wrench-axis priority scaling ($Q$-weighted least squares) when $\dim\mathcal{N}(B_{\mathrm{eff}})=0$.
+  \item \textbf{Impact of Fault-Aware Reconfiguration (3A):} Without updating $B_{\mathrm{eff}}$, the fault-unaware SVD allocator suffers severe cross-track drift (2.7627~m RMSE, 5.3362~m peak error) and completes only 2 waypoints due to uncompensated yaw torque from the missing $T_2$. Updating $B_{\mathrm{eff}} = BE$ cuts CTE RMSE by 84.3\% to 0.4336~m and reaches 5 waypoints, confirming Proposition~1 in closed loop.
+  \item \textbf{Graceful Degradation Under Rank Loss (3B):} When $T_3$ fails at $t=40~\text{s}$, $\operatorname{rank}(B_{\mathrm{eff}})$ drops from 3 to 2. The normal-equation solver encounters a singular Gram matrix on every remaining control tick (400 singular failures), zeroing thrust and letting the ocean current push the hull off course (23.95~N mean wrench error). By contrast, truncated SVD incurs \textbf{zero} numerical failures, holding 0.5569~m CTE RMSE and reaching 5 waypoints.
+  \item \textbf{Insight on Unweighted RPICA Under Faults:} Once $T_2$ fails ($\dim\mathcal{N}(B_{\mathrm{eff}}) = 0$), fault-aware SVD-Clip outperforms unweighted RPICA in closed-loop CTE (0.43~m vs.\ 0.61~m in 3A; 0.56~m vs.\ 0.81~m in 3B). When zero null-space redundancy remains and a healthy thruster saturates, RPICA locks that column and solves an overdetermined reduced-rank least-squares subproblem (rank 2 in 3A, rank 1 in 3B) across $[F_x, F_y, M_z]^T$. Because yaw moment $M_z$ ($\le 22~\text{N}\cdot\text{m}$) has smaller numeric magnitude than surge/sway forces ($\le 62~\text{N}$), unweighted least squares sacrifices heading authority ($54.26^\circ$ vs.\ $43.10^\circ$ heading RMSE) to reduce translational residual. This indicates that fault-mode RPICA should pair with wrench-axis priority scaling ($Q$-weighted least squares) when $\dim\mathcal{N}(B_{\mathrm{eff}}) = 0$.
 \end{enumerate}
 
 \begin{table*}[!t]
   \renewcommand{\arraystretch}{1.15}
+  \setlength{\tabcolsep}{4.5pt}
   \caption{Experiment 3: 60~s Square Waypoint Mission Under Single Failure (3A: $T_2=0$ at 15~s) and Dual Cascading Failure (3B: $+T_3=0$ at 40~s)}
   \label{tab:exp3}
   \centering
+  \resizebox{\textwidth}{!}{%
   \begin{tabular}{@{}llcccccc@{}}
     \toprule
     \textbf{Case} & \textbf{Allocator} & \textbf{CTE RMSE (m)} & \textbf{Max CTE (m)} & \textbf{Head RMSE ($^\circ$)} & \textbf{Mean $\|\Delta\boldsymbol{\tau}\|$ (N)} & \textbf{Waypoints} & \textbf{Singular Fails} \\
@@ -241,55 +288,63 @@ Table~\ref{tab:exp3} reports tracking metrics for both single-fault (3A) and cas
     3B (Rank 2) & Aware SVD-Clip   & \textbf{0.5569} & \textbf{1.2362} & \textbf{41.20} & \textbf{6.5397} & \textbf{5} & \textbf{0} \\
     3B (Rank 2) & Aware RPICA      & 0.8139 & 1.9995 & 48.51 & 8.5702  & 4 & \textbf{0} \\
     \bottomrule
-  \end{tabular}
+  \end{tabular}%
+  }
 \end{table*}
 
-% Uncomment once you export the Plotly PNG from Exp 3 in the web app:
-% \begin{figure*}[!t]
-%   \centering
-%   \includegraphics[width=0.92\textwidth]{fig_exp3_mission.png}
-%   \caption{Closed-loop 2D ASV trajectories and thruster command profiles $u_i(t)$ during cascading faults at $t=15\text{ s}$ and $t=40\text{ s}$.}
-%   \label{fig:exp3}
-% \end{figure*}
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.48\textwidth]{fig_exp3_traj.png}\hfill
+  \includegraphics[width=0.48\textwidth]{fig_exp3_thrust.png}
+  \caption{Experiment 3: closed-loop 2D ASV trajectories (left) and aware RPICA thruster commands $u_i(t)$ (right) during cascading faults at $t=15~\text{s}$ and $t=40~\text{s}$.}
+  \label{fig:exp3}
+\end{figure*}
 
 \subsection{Experiment 4: Real-Time Computational Latency}
-Table~\ref{tab:exp4} shows timing benchmarks over 5,000 randomized calls in Python/NumPy. Even the most expensive allocator (iterative RPICA) executes in $211.77~\mu\text{s}$ mean ($419.61~\mu\text{s}$ p99), supporting control loop rates above 2.3~kHz---more than $20\times$ faster than standard 50--100~Hz ASV flight-controller loops.
+Table~\ref{tab:exp4} shows timing benchmarks over 5,000 randomized calls in Python/NumPy. Even the most expensive allocator (iterative RPICA) executes in $172.26~\mu\text{s}$ mean ($696.47~\mu\text{s}$ p99), supporting control loop rates above 1.4~kHz---more than $14\times$ faster than standard 50--100~Hz ASV flight-controller loops.
 
 \begin{table}[!t]
   \renewcommand{\arraystretch}{1.15}
+  \setlength{\tabcolsep}{4pt}
   \caption{Experiment 4: Onboard Latency Benchmark (5,000 Calls)}
   \label{tab:exp4}
   \centering
+  \resizebox{\columnwidth}{!}{%
   \begin{tabular}{@{}lccc@{}}
     \toprule
     \textbf{Method} & \textbf{Mean ($\mu$s)} & \textbf{P99 ($\mu$s)} & \textbf{Max Loop Rate (Hz)} \\
     \midrule
-    Normal-Eq  & 41.03  & 60.88  & 16,424 \\
-    SVD-Clip   & 86.13  & 134.96 & 7,409 \\
-    Null-Space & 150.48 & 205.77 & 4,859 \\
-    RPICA      & 211.77 & 419.61 & 2,383 \\
+    Normal-Eq  & 65.81  & 114.56  & 8,729 \\
+    SVD-Clip   & 67.83  & 132.59  & 7,542  \\
+    Null-Space & 125.76 & 499.91  & 2,000 \\
+    RPICA      & 172.26 & 696.47  & 1,435 \\
     \bottomrule
-  \end{tabular}
+  \end{tabular}%
+  }
 \end{table}
 
 \section{Conclusion}
-This paper demonstrated how Singular Value Decomposition, the Moore--Penrose pseudoinverse, matrix determinants, and null-space projection directly solve geometric design, actuator saturation, and fault-recovery challenges in over-actuated X-configuration ASVs. Analytical singular values established $\alpha = 45^\circ$ as the optimal balanced mounting angle ($\kappa(B)=1.25$) and proved full rank-3 controllability under any single-thruster failure. In saturated 4-thruster operation, null-space shifting and RPICA expanded exact zero-error wrench allocation from 30.8\% to 46.8\% while cutting mean wrench error by 19.3\% and directional error by 41.4\%. Under cascading rank-2 dual-thruster failures, truncated SVD eliminated all 400 singular-matrix failures seen in normal equations while keeping cross-track RMSE at 0.56~m and sub-millisecond p99 latency. Future work will incorporate yaw-priority wrench weighting ($Q$-weighted RPICA) for zero-nullspace fault regimes, thrust slew-rate constraints, and hardware-in-the-loop validation on an onboard companion computer.
+This paper demonstrated how SVD, the Moore--Penrose pseudoinverse, matrix determinants, and null-space projection directly solve geometric design, actuator saturation, and fault-recovery challenges in over-actuated X-configuration ASVs. Analytical singular values established $\alpha = 45^\circ$ as the optimal balanced mounting angle ($\kappa(B) = 1.25$) and proved full rank-3 controllability under any single-thruster failure. In saturated 4-thruster operation, null-space shifting and RPICA expanded exact zero-error wrench allocation from 30.8\% to 46.8\% while cutting mean wrench error by 19.3\% and directional error by 41.4\%. Under cascading rank-2 dual-thruster failures, truncated SVD avoided all 400 singular-matrix failures seen in normal equations while keeping CTE RMSE at 0.56~m and sub-millisecond p99 latency. Future work will incorporate yaw-priority wrench weighting ($Q$-weighted RPICA) for zero-nullspace fault regimes, thrust slew-rate constraints, and hardware-in-the-loop validation on an onboard companion computer.
+
+\section{Appendix}
+
+\section{Acknowledgement}
 
 \begin{thebibliography}{5}
 \bibitem{johansen2013}
-T. A. Johansen and T. I. Fossen, ``Control allocation---A survey,'' \textit{Automatica}, vol. 49, no. 5, pp. 1087--1103, May 2013, doi: 10.1016/j.automatica.2013.01.035.
+T.~A.~Johansen and T.~I.~Fossen, ``Control allocation---A survey,'' \textit{Automatica}, vol.~49, no.~5, pp.~1087--1103, May 2013, doi: 10.1016/j.automatica.2013.01.035.
 
 \bibitem{fossen2021}
-T. I. Fossen, \textit{Handbook of Marine Craft Hydrodynamics and Motion Control}, 2nd ed. Hoboken, NJ, USA: John Wiley \& Sons, 2021.
+T.~I.~Fossen, \textit{Handbook of Marine Craft Hydrodynamics and Motion Control}, 2nd~ed. Hoboken, NJ, USA: John Wiley \& Sons, 2021.
 
 \bibitem{golub2013}
-G. H. Golub and C. F. Van Loan, \textit{Matrix Computations}, 4th ed. Baltimore, MD, USA: Johns Hopkins University Press, 2013.
+G.~H.~Golub and C.~F.~Van~Loan, \textit{Matrix Computations}, 4th~ed. Baltimore, MD, USA: Johns Hopkins University Press, 2013.
 
 \bibitem{bordignon1996}
-K. A. Bordignon, ``Constrained Control Allocation for Systems with Redundant Control Effectors,'' Ph.D. dissertation, Virginia Polytechnic Institute and State University, Blacksburg, VA, USA, 1996.
+K.~A.~Bordignon, ``Constrained control allocation for systems with redundant control effectors,'' Ph.D.\ dissertation, Virginia Polytechnic Institute and State University, Blacksburg, VA, USA, 1996.
 
 \bibitem{anton2013}
-H. Anton and C. Rorres, \textit{Elementary Linear Algebra: Applications Version}, 11th ed. Hoboken, NJ, USA: John Wiley \& Sons, 2013.
+H.~Anton and C.~Rorres, \textit{Elementary Linear Algebra: Applications Version}, 11th~ed. Hoboken, NJ, USA: John Wiley \& Sons, 2013.
 \end{thebibliography}
 
 \vspace{1.2em}
@@ -301,8 +356,7 @@ H. Anton and C. Rorres, \textit{Elementary Linear Algebra: Applications Version}
 \vspace{1.0em}
 \begin{flushright}
   Bandung, 20 Desember 2026\\[2.5em]
-  % Replace the line below with \includegraphics[width=3cm]{signature.png}
-  \textit{(ttd)}\\[2.0em]
+  \includegraphics[width=3cm]{signature.png}\\[2.0em]
   Raffi Fauzi Hermawan -- 13525054
 \end{flushright}
 

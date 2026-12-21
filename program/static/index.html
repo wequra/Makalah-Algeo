@@ -3,152 +3,135 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ASV SVD Fault-Tolerant Thruster Allocation Lab</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>ASV Thruster Allocation Lab</title>
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
   <style>
-    body { background: #07111c; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-    canvas { background: radial-gradient(circle at center, #0c2238 0%, #071320 100%); cursor: crosshair; }
+    * { box-sizing: border-box; }
+    body { margin: 16px auto; max-width: 1120px; padding: 0 12px; font: 13px/1.4 monospace; color: #000; background: #fff; }
+    h1, h2 { margin: 0 0 8px; font-size: 15px; }
+    header, section { border: 1px solid #000; padding: 10px; margin-bottom: 12px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    .layout { display: grid; grid-template-columns: 320px 1fr; gap: 12px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
+    .box { border: 1px solid #999; padding: 6px; margin-bottom: 8px; }
+    .hidden { display: none; }
+    button, select { font: inherit; padding: 4px 8px; border: 1px solid #000; background: #fff; color: #000; cursor: pointer; }
+    button:hover { background: #000; color: #fff; }
+    input[type="range"] { width: 100%; accent-color: #000; }
+    canvas { width: 100%; height: auto; border: 1px solid #000; display: block; cursor: crosshair; background: #fff; }
+    pre { margin: 4px 0 0; overflow-x: auto; font-size: 11px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+    th, td { border: 1px solid #000; padding: 4px 6px; text-align: left; }
+    th { background: #eee; }
+    .plot { height: 300px; border: 1px solid #ccc; }
+    @media (max-width: 820px) { .layout, .grid2, .grid4 { grid-template-columns: 1fr; } }
   </style>
 </head>
-<body class="min-h-screen p-4 md:p-6">
-  <div class="max-w-7xl mx-auto space-y-6">
-    <!-- Header -->
-    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-cyan-900/60 pb-4">
-      <div>
-        <h1 class="text-2xl font-bold tracking-tight text-cyan-300">
-          ASV Fault-Tolerant Thruster Allocation Lab
-          <span class="ml-2 text-xs font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">IF2123 SVD</span>
-        </h1>
-        <p class="text-sm text-slate-400">
-          4-Thruster X-Configuration Autonomous Surface Vehicle — SVD Pseudoinverse, Null-Space &amp; RPICA
-        </p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <button onclick="runExp1()" class="px-3 py-2 text-xs font-semibold rounded bg-cyan-700 hover:bg-cyan-600">Exp 1: Angle Sweep</button>
-        <button onclick="runExp2()" class="px-3 py-2 text-xs font-semibold rounded bg-indigo-700 hover:bg-indigo-600">Exp 2: Saturation</button>
-        <button onclick="runExp3()" class="px-3 py-2 text-xs font-semibold rounded bg-amber-500 hover:bg-amber-400 text-black">Exp 3: Fault Mission</button>
-        <button onclick="runExp4()" class="px-3 py-2 text-xs font-semibold rounded bg-emerald-700 hover:bg-emerald-600">Exp 4: Latency</button>
-      </div>
-    </header>
+<body>
+  <header class="row">
+    <div>
+      <h1>ASV Fault-Tolerant Thruster Allocation Lab (IF2123 SVD)</h1>
+      <div>4-Thruster X-ASV — Normal-Eq, SVD-Clip, Null-Space, RPICA</div>
+    </div>
+    <div class="row">
+      <button onclick="runExp1()">Exp 1: Angles</button>
+      <button onclick="runExp2()">Exp 2: Saturation</button>
+      <button onclick="runExp3()">Exp 3: Mission</button>
+      <button onclick="runExp4()">Exp 4: Latency</button>
+    </div>
+  </header>
 
-    <!-- Live Simulator -->
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      <div class="lg:col-span-4 bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-4">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-bold text-cyan-300">Live 3-DOF Controls</h2>
-          <div class="flex gap-1.5">
-            <button id="playBtn" onclick="toggleSim()" class="px-3 py-1 text-xs font-bold rounded bg-emerald-500 text-black hover:bg-emerald-400">Start</button>
-            <button onclick="resetSim()" class="px-3 py-1 text-xs font-semibold rounded bg-slate-700 hover:bg-slate-600">Reset</button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs text-slate-400 mb-1">Allocator Method</label>
-            <select id="methodSel" class="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1.5 text-sm">
-              <option value="rpica">RPICA (Iterative SVD)</option>
-              <option value="nullspace">SVD + Null-Space</option>
-              <option value="svd_clip">SVD + Naive Clip</option>
-              <option value="normal_eq">Normal Eq (Baseline)</option>
-            </select>
-          </div>
-          <div class="flex items-end pb-1">
-            <label class="flex items-center gap-2 text-xs font-semibold text-amber-300 cursor-pointer">
-              <input id="faultAwareChk" type="checkbox" checked class="accent-amber-400 w-4 h-4" />
-              Fault-Aware
-            </label>
-          </div>
-        </div>
-
+  <section class="layout">
+    <!-- Controls -->
+    <div>
+      <div class="row" style="margin-bottom:8px;">
+        <h2>Controls</h2>
         <div>
-          <div class="flex justify-between text-xs mb-1">
-            <span class="text-slate-400">Thruster Mounting Angle α</span>
-            <span id="alphaLbl" class="font-mono text-cyan-300">45°</span>
-          </div>
-          <input id="alphaSlider" type="range" min="10" max="80" step="5" value="45"
-                 oninput="document.getElementById('alphaLbl').textContent = this.value + '°'"
-                 class="w-full accent-cyan-400" />
-        </div>
-
-        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3 space-y-2">
-          <div class="flex justify-between items-center">
-            <span class="text-xs font-semibold text-rose-300">Thruster Health Matrix E</span>
-            <button onclick="healAll()" class="text-[11px] text-emerald-400 hover:underline">Restore All</button>
-          </div>
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <div class="bg-slate-900 p-2 rounded border border-slate-800">
-              <div class="flex justify-between"><span class="font-mono">T1 (FL)</span><button onclick="toggleKill(0)" class="text-[10px] px-1.5 rounded bg-rose-900/70 text-rose-200">Kill</button></div>
-              <input id="h0" type="range" min="0" max="1" step="0.1" value="1" class="w-full accent-emerald-400 mt-1" />
-              <div id="u0Lbl" class="font-mono text-[11px] text-cyan-300">0.0 N (100%)</div>
-            </div>
-            <div class="bg-slate-900 p-2 rounded border border-slate-800">
-              <div class="flex justify-between"><span class="font-mono">T2 (FR)</span><button onclick="toggleKill(1)" class="text-[10px] px-1.5 rounded bg-rose-900/70 text-rose-200">Kill</button></div>
-              <input id="h1" type="range" min="0" max="1" step="0.1" value="1" class="w-full accent-emerald-400 mt-1" />
-              <div id="u1Lbl" class="font-mono text-[11px] text-cyan-300">0.0 N (100%)</div>
-            </div>
-            <div class="bg-slate-900 p-2 rounded border border-slate-800">
-              <div class="flex justify-between"><span class="font-mono">T3 (RL)</span><button onclick="toggleKill(2)" class="text-[10px] px-1.5 rounded bg-rose-900/70 text-rose-200">Kill</button></div>
-              <input id="h2" type="range" min="0" max="1" step="0.1" value="1" class="w-full accent-emerald-400 mt-1" />
-              <div id="u2Lbl" class="font-mono text-[11px] text-cyan-300">0.0 N (100%)</div>
-            </div>
-            <div class="bg-slate-900 p-2 rounded border border-slate-800">
-              <div class="flex justify-between"><span class="font-mono">T4 (RR)</span><button onclick="toggleKill(3)" class="text-[10px] px-1.5 rounded bg-rose-900/70 text-rose-200">Kill</button></div>
-              <input id="h3" type="range" min="0" max="1" step="0.1" value="1" class="w-full accent-emerald-400 mt-1" />
-              <div id="u3Lbl" class="font-mono text-[11px] text-cyan-300">0.0 N (100%)</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3">
-          <div class="flex justify-between text-xs mb-1">
-            <span class="font-semibold text-slate-300">Effective Matrix B_eff (3×4)</span>
-            <span id="svLbl" class="font-mono text-[11px] text-amber-300">σ = —</span>
-          </div>
-          <pre id="bMatDisplay" class="text-[11px] font-mono text-emerald-300 overflow-x-auto">Press Start to inspect live B_eff</pre>
+          <button id="playBtn" onclick="toggleSim()">Start</button>
+          <button onclick="resetSim()">Reset</button>
         </div>
       </div>
 
-      <div class="lg:col-span-8 space-y-4">
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
-            <div class="text-[11px] text-slate-400">Rank(B_eff) / κ(B)</div>
-            <div id="kRank" class="text-lg font-mono font-bold text-cyan-300">3 / 1.25</div>
+      <div class="box">
+        <label>Method:
+          <select id="methodSel" style="width:100%; margin:4px 0 6px;">
+            <option value="rpica">RPICA (Iterative SVD)</option>
+            <option value="nullspace">SVD + Null-Space</option>
+            <option value="svd_clip">SVD + Naive Clip</option>
+            <option value="normal_eq">Normal Eq</option>
+          </select>
+        </label>
+        <label><input id="faultAwareChk" type="checkbox" checked /> Fault-Aware Reconfig</label>
+      </div>
+
+      <div class="box">
+        <div class="row"><span>Mounting Angle α</span><span id="alphaLbl">45°</span></div>
+        <input id="alphaSlider" type="range" min="10" max="80" step="5" value="45"
+               oninput="document.getElementById('alphaLbl').textContent = this.value + '°'" />
+      </div>
+
+      <div class="box">
+        <div class="row" style="margin-bottom:6px;">
+          <strong>Thruster Health E</strong>
+          <button onclick="healAll()">Restore All</button>
+        </div>
+        <div class="grid2">
+          <div class="box" style="margin:0;">
+            <div class="row"><span>T1 (FL)</span><button onclick="toggleKill(0)">Kill</button></div>
+            <input id="h0" type="range" min="0" max="1" step="0.1" value="1" />
+            <div id="u0Lbl">0.0 N (100%)</div>
           </div>
-          <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
-            <div class="text-[11px] text-slate-400">Wrench Error ||Δτ||</div>
-            <div id="kWrench" class="text-lg font-mono font-bold text-amber-300">0.00 N</div>
+          <div class="box" style="margin:0;">
+            <div class="row"><span>T2 (FR)</span><button onclick="toggleKill(1)">Kill</button></div>
+            <input id="h1" type="range" min="0" max="1" step="0.1" value="1" />
+            <div id="u1Lbl">0.0 N (100%)</div>
           </div>
-          <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
-            <div class="text-[11px] text-slate-400">Cross-Track Error</div>
-            <div id="kCte" class="text-lg font-mono font-bold text-emerald-400">0.00 m</div>
+          <div class="box" style="margin:0;">
+            <div class="row"><span>T3 (RL)</span><button onclick="toggleKill(2)">Kill</button></div>
+            <input id="h2" type="range" min="0" max="1" step="0.1" value="1" />
+            <div id="u2Lbl">0.0 N (100%)</div>
           </div>
-          <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
-            <div class="text-[11px] text-slate-400">Power Proxy ||u||₂²</div>
-            <div id="kPow" class="text-lg font-mono font-bold text-rose-400">0.0</div>
+          <div class="box" style="margin:0;">
+            <div class="row"><span>T4 (RR)</span><button onclick="toggleKill(3)">Kill</button></div>
+            <input id="h3" type="range" min="0" max="1" step="0.1" value="1" />
+            <div id="u3Lbl">0.0 N (100%)</div>
           </div>
         </div>
-
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
-          <div class="flex justify-between items-center text-xs text-slate-400 mb-2">
-            <span>2D Maritime Arena (Click water to set a custom target waypoint)</span>
-            <span id="poseLbl" class="font-mono text-cyan-300">x=0.0m, y=0.0m, ψ=0°</span>
-          </div>
-          <canvas id="arena" width="760" height="440" class="w-full rounded-lg border border-cyan-950"></canvas>
-        </div>
       </div>
-    </section>
 
-    <!-- Experiment Results -->
-    <section id="expSection" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
-      <div class="flex justify-between items-center">
-        <h2 id="expTitle" class="text-base font-bold text-amber-300">Experiment Results</h2>
-        <button id="csvBtn" onclick="downloadCsv()" class="hidden px-3 py-1 text-xs font-semibold rounded bg-emerald-700 hover:bg-emerald-600">Export CSV</button>
+      <div class="box" style="margin:0;">
+        <div class="row"><strong>B_eff (3×4)</strong><span id="svLbl">σ = —</span></div>
+        <pre id="bMatDisplay">Press Start to inspect live B_eff</pre>
       </div>
-      <div id="expPlots" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
-      <div id="expTable" class="overflow-x-auto"></div>
-    </section>
-  </div>
+    </div>
+
+    <!-- Arena & Metrics -->
+    <div>
+      <div class="grid4">
+        <div class="box" style="margin:0;"><div>Rank / κ(B)</div><strong id="kRank">3 / 1.25</strong></div>
+        <div class="box" style="margin:0;"><div>||Δτ||</div><strong id="kWrench">0.00 N</strong></div>
+        <div class="box" style="margin:0;"><div>CTE</div><strong id="kCte">0.00 m</strong></div>
+        <div class="box" style="margin:0;"><div>||u||₂²</div><strong id="kPow">0.0</strong></div>
+      </div>
+
+      <div class="row" style="margin-bottom:4px;">
+        <span>2D Arena (click to set target waypoint)</span>
+        <span id="poseLbl">x=0.0m, y=0.0m, ψ=0°</span>
+      </div>
+      <canvas id="arena" width="760" height="440"></canvas>
+    </div>
+  </section>
+
+  <!-- Experiments -->
+  <section id="expSection" class="hidden">
+    <div class="row" style="margin-bottom:8px;">
+      <h2 id="expTitle">Experiment Results</h2>
+      <button id="csvBtn" class="hidden" onclick="downloadCsv()">Export CSV</button>
+    </div>
+    <div id="expPlots" class="grid2"></div>
+    <div id="expTable" style="overflow-x:auto;"></div>
+  </section>
 
   <script>
     const canvas = document.getElementById("arena");
@@ -165,38 +148,25 @@
     let lastU = [0, 0, 0, 0];
     let lastCsv = { filename: "export.csv", rows: [] };
 
-    function getHealth() {
-      return [0, 1, 2, 3].map(i => parseFloat(document.getElementById("h" + i).value));
-    }
-
-    function toggleKill(i) {
-      const el = document.getElementById("h" + i);
-      el.value = parseFloat(el.value) > 0 ? "0" : "1";
-    }
-
-    function healAll() {
-      [0, 1, 2, 3].forEach(i => {
-        document.getElementById("h" + i).value = "1";
-      });
-    }
+    const getHealth = () => [0, 1, 2, 3].map(i => parseFloat(document.getElementById("h" + i).value));
+    const toggleKill = (i) => { const el = document.getElementById("h" + i); el.value = parseFloat(el.value) > 0 ? "0" : "1"; };
+    const healAll = () => [0, 1, 2, 3].forEach(i => document.getElementById("h" + i).value = "1");
 
     function w2c(x, y) {
       const pad = 45;
-      const scale = Math.min((canvas.width - 2 * pad) / 30, (canvas.height - 2 * pad) / 28);
-      return [pad + (x + 5) * scale, canvas.height - pad - (y + 4) * scale];
+      const s = Math.min((canvas.width - 2 * pad) / 30, (canvas.height - 2 * pad) / 28);
+      return [pad + (x + 5) * s, canvas.height - pad - (y + 4) * s];
     }
 
     function c2w(cx, cy) {
       const pad = 45;
-      const scale = Math.min((canvas.width - 2 * pad) / 30, (canvas.height - 2 * pad) / 28);
-      return [(cx - pad) / scale - 5, (canvas.height - pad - cy) / scale - 4];
+      const s = Math.min((canvas.width - 2 * pad) / 30, (canvas.height - 2 * pad) / 28);
+      return [(cx - pad) / s - 5, (canvas.height - pad - cy) / s - 4];
     }
 
     canvas.addEventListener("click", (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const cx = (e.clientX - rect.left) * (canvas.width / rect.width);
-      const cy = (e.clientY - rect.top) * (canvas.height / rect.height);
-      const [wx, wy] = c2w(cx, cy);
+      const r = canvas.getBoundingClientRect();
+      const [wx, wy] = c2w((e.clientX - r.left) * (canvas.width / r.width), (e.clientY - r.top) * (canvas.height / r.height));
       wpStart = [eta[0], eta[1]];
       waypoints = [[wx, wy]];
       wpIdx = 0;
@@ -206,32 +176,25 @@
     function drawArena() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
+      // Grid
+      ctx.strokeStyle = "#e5e5e5";
       ctx.lineWidth = 1;
       for (let gx = -5; gx <= 25; gx += 5) {
-        const [x1, y1] = w2c(gx, -4);
-        const [x2, y2] = w2c(gx, 24);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
+        const [x1, y1] = w2c(gx, -4), [x2, y2] = w2c(gx, 24);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
       }
       for (let gy = -4; gy <= 24; gy += 4) {
-        const [x1, y1] = w2c(-5, gy);
-        const [x2, y2] = w2c(25, gy);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
+        const [x1, y1] = w2c(-5, gy), [x2, y2] = w2c(25, gy);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
       }
 
-      ctx.strokeStyle = "rgba(250, 204, 21, 0.35)";
-      ctx.setLineDash([6, 6]);
+      // Waypoint path
+      ctx.strokeStyle = "#888";
+      ctx.setLineDash([5, 5]);
       ctx.beginPath();
-      waypoints.forEach((wp, idx) => {
+      waypoints.forEach((wp, i) => {
         const [cx, cy] = w2c(wp[0], wp[1]);
-        if (idx === 0) ctx.moveTo(cx, cy);
-        else ctx.lineTo(cx, cy);
+        i === 0 ? ctx.moveTo(cx, cy) : ctx.lineTo(cx, cy);
       });
       if (waypoints.length > 2) {
         const [cx, cy] = w2c(waypoints[0][0], waypoints[0][1]);
@@ -240,26 +203,29 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      waypoints.forEach((wp, idx) => {
+      waypoints.forEach((wp, i) => {
         const [cx, cy] = w2c(wp[0], wp[1]);
-        ctx.fillStyle = idx === wpIdx ? "#facc15" : "#475569";
         ctx.beginPath();
-        ctx.arc(cx, cy, idx === wpIdx ? 6 : 4, 0, Math.PI * 2);
+        ctx.arc(cx, cy, i === wpIdx ? 5 : 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = i === wpIdx ? "#000" : "#fff";
         ctx.fill();
+        ctx.strokeStyle = "#000";
+        ctx.stroke();
       });
 
+      // Trail
       if (trail.length > 1) {
-        ctx.strokeStyle = "#22d3ee";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         trail.forEach((p, i) => {
           const [cx, cy] = w2c(p[0], p[1]);
-          if (i === 0) ctx.moveTo(cx, cy);
-          else ctx.lineTo(cx, cy);
+          i === 0 ? ctx.moveTo(cx, cy) : ctx.lineTo(cx, cy);
         });
         ctx.stroke();
       }
 
+      // ASV Hull
       const [bx, by] = w2c(eta[0], eta[1]);
       const health = getHealth();
       const alpha = (parseFloat(document.getElementById("alphaSlider").value) * Math.PI) / 180;
@@ -268,39 +234,34 @@
       ctx.translate(bx, by);
       ctx.rotate(-eta[2]);
 
-      ctx.fillStyle = "#1e293b";
-      ctx.strokeStyle = "#38bdf8";
+      ctx.fillStyle = "#fff";
+      ctx.strokeStyle = "#000";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(22, 0);
-      ctx.lineTo(10, -13);
-      ctx.lineTo(-18, -13);
-      ctx.lineTo(-18, 13);
-      ctx.lineTo(10, 13);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      ctx.moveTo(22, 0); ctx.lineTo(10, -13); ctx.lineTo(-18, -13);
+      ctx.lineTo(-18, 13); ctx.lineTo(10, 13); ctx.closePath();
+      ctx.fill(); ctx.stroke();
 
-      const tPos = [
-        [12, 12, alpha],
-        [12, -12, -alpha],
-        [-14, 12, -alpha],
-        [-14, -12, alpha],
-      ];
+      // Thrusters (filled = healthy, hollow = failed) & thrust arrows (solid = fwd, dashed = rev)
+      const tPos = [[12, 12, alpha], [12, -12, -alpha], [-14, 12, -alpha], [-14, -12, alpha]];
       tPos.forEach(([tx, ty, ang], i) => {
-        ctx.fillStyle = health[i] > 0.05 ? "#34d399" : "#f43f5e";
         ctx.beginPath();
         ctx.arc(tx, ty, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = health[i] > 0.05 ? "#000" : "#fff";
         ctx.fill();
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
 
         const mag = lastU[i] * health[i] * 0.75;
         if (Math.abs(mag) > 0.5) {
-          ctx.strokeStyle = mag >= 0 ? "#facc15" : "#fb7185";
-          ctx.lineWidth = 2.5;
+          ctx.setLineDash(mag >= 0 ? [] : [3, 2]);
+          ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(tx, ty);
           ctx.lineTo(tx + mag * Math.cos(ang), ty - mag * Math.sin(ang));
           ctx.stroke();
+          ctx.setLineDash([]);
         }
       });
       ctx.restore();
@@ -309,28 +270,22 @@
     async function stepSim() {
       if (!running) return;
       const wpTarget = waypoints[wpIdx];
-      const dist = Math.hypot(wpTarget[0] - eta[0], wpTarget[1] - eta[1]);
-      if (dist < 1.2 && waypoints.length > 1) {
+      if (Math.hypot(wpTarget[0] - eta[0], wpTarget[1] - eta[1]) < 1.2 && waypoints.length > 1) {
         wpStart = [...wpTarget];
         wpIdx = (wpIdx + 1) % waypoints.length;
       }
 
-      const payload = {
-        eta,
-        nu,
-        wp_start: wpStart,
-        wp_target: waypoints[wpIdx],
-        health: getHealth(),
-        alpha_deg: parseFloat(document.getElementById("alphaSlider").value),
-        method: document.getElementById("methodSel").value,
-        fault_aware: document.getElementById("faultAwareChk").checked,
-        dt: 0.08,
-      };
-
       const res = await fetch("/api/live-step", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          eta, nu, wp_start: wpStart, wp_target: waypoints[wpIdx],
+          health: getHealth(),
+          alpha_deg: parseFloat(document.getElementById("alphaSlider").value),
+          method: document.getElementById("methodSel").value,
+          fault_aware: document.getElementById("faultAwareChk").checked,
+          dt: 0.08,
+        }),
       });
       const data = await res.json();
       eta = data.eta;
@@ -341,17 +296,14 @@
 
       const h = getHealth();
       [0, 1, 2, 3].forEach(i => {
-        document.getElementById("u" + i + "Lbl").textContent =
-          `${data.u_cmd[i].toFixed(1)} N (${Math.round(h[i] * 100)}%)`;
+        document.getElementById("u" + i + "Lbl").textContent = `${data.u_cmd[i].toFixed(1)} N (${Math.round(h[i] * 100)}%)`;
       });
 
-      document.getElementById("kRank").textContent =
-        `${data.rank} / ${data.cond !== null ? data.cond : "∞"}`;
+      document.getElementById("kRank").textContent = `${data.rank} / ${data.cond !== null ? data.cond : "∞"}`;
       document.getElementById("kWrench").textContent = `${data.wrench_error.toFixed(2)} N`;
       document.getElementById("kCte").textContent = `${data.cte.toFixed(2)} m`;
       document.getElementById("kPow").textContent = data.power_l2.toFixed(0);
-      document.getElementById("poseLbl").textContent =
-        `x=${eta[0].toFixed(1)}m, y=${eta[1].toFixed(1)}m, ψ=${((eta[2] * 180) / Math.PI).toFixed(0)}°`;
+      document.getElementById("poseLbl").textContent = `x=${eta[0].toFixed(1)}m, y=${eta[1].toFixed(1)}m, ψ=${((eta[2] * 180) / Math.PI).toFixed(0)}°`;
       document.getElementById("svLbl").textContent = `σ = [${data.singular_values.join(", ")}]`;
       document.getElementById("bMatDisplay").textContent = data.B
         .map(row => "[ " + row.map(v => String(v.toFixed(3)).padStart(7)).join(" ") + " ]")
@@ -364,23 +316,25 @@
     function toggleSim() {
       running = !running;
       document.getElementById("playBtn").textContent = running ? "Pause" : "Start";
-      if (running) stepSim();
-      else clearTimeout(simTimer);
+      if (running) stepSim(); else clearTimeout(simTimer);
     }
 
     function resetSim() {
-      running = false;
-      clearTimeout(simTimer);
+      running = false; clearTimeout(simTimer);
       document.getElementById("playBtn").textContent = "Start";
-      eta = [0, 0, 0];
-      nu = [0, 0, 0];
+      eta = [0, 0, 0]; nu = [0, 0, 0];
       waypoints = [[20, 0], [20, 20], [0, 20], [0, 0]];
-      wpIdx = 0;
-      wpStart = [0, 0];
-      trail = [[0, 0]];
-      lastU = [0, 0, 0, 0];
+      wpIdx = 0; wpStart = [0, 0]; trail = [[0, 0]]; lastU = [0, 0, 0, 0];
       drawArena();
     }
+
+    const baseLayout = {
+      paper_bgcolor: "#fff", plot_bgcolor: "#fff",
+      font: { color: "#000", family: "monospace", size: 11 },
+      margin: { t: 36, l: 52, r: 16, b: 42 },
+      xaxis: { gridcolor: "#ddd", linecolor: "#000" },
+      yaxis: { gridcolor: "#ddd", linecolor: "#000" },
+    };
 
     function showExpPanel(title, csvName, rows) {
       document.getElementById("expSection").classList.remove("hidden");
@@ -390,24 +344,16 @@
     }
 
     function renderTable(rows, cols) {
-      const head = cols.map(c => `<th class="p-2">${c}</th>`).join("");
-      const body = rows
-        .map(r => `<tr class="border-t border-slate-800">${cols.map(c => `<td class="p-2">${r[c]}</td>`).join("")}</tr>`)
-        .join("");
-      return `<table class="w-full text-left text-xs font-mono">
-        <thead class="text-slate-400 border-b border-slate-700"><tr>${head}</tr></thead>
-        <tbody>${body}</tbody>
-      </table>`;
+      return `<table><thead><tr>${cols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>` +
+        rows.map(r => `<tr>${cols.map(c => `<td>${r[c]}</td>`).join("")}</tr>`).join("") +
+        `</tbody></table>`;
     }
 
     function downloadCsv() {
       const rows = lastCsv.rows;
       if (!rows.length) return;
       const cols = Object.keys(rows[0]);
-      const csv = [
-        cols.join(","),
-        ...rows.map(r => cols.map(c => r[c]).join(",")),
-      ].join("\n");
+      const csv = [cols.join(","), ...rows.map(r => cols.map(c => r[c]).join(","))].join("\n");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
       a.download = lastCsv.filename;
@@ -415,91 +361,71 @@
     }
 
     async function runExp1() {
-      const res = await fetch("/api/exp1-angles");
-      const { rows } = await res.json();
-      showExpPanel("Experiment 1: Singular Values & Condition Number κ(B) vs. Mounting Angle α", "exp1_angle_sweep.csv", rows);
-      document.getElementById("expPlots").innerHTML = `<div id="p1a" class="h-80"></div><div id="p1b" class="h-80"></div>`;
+      const { rows } = await (await fetch("/api/exp1-angles")).json();
+      showExpPanel("Experiment 1: Singular Values & Condition Number κ(B) vs. α", "exp1_angle_sweep.csv", rows);
+      document.getElementById("expPlots").innerHTML = `<div id="p1a" class="plot"></div><div id="p1b" class="plot"></div>`;
       const x = rows.map(r => r.alpha_deg);
-      const base = { paper_bgcolor: "#0f172a", plot_bgcolor: "#0f172a", font: { color: "#e2e8f0" }, margin: { t: 36, l: 50, r: 20, b: 45 } };
       Plotly.newPlot("p1a", [
-        { x, y: rows.map(r => r.sigma_x), name: "σ_x (Surge)", line: { color: "#38bdf8" } },
-        { x, y: rows.map(r => r.sigma_y), name: "σ_y (Sway)", line: { color: "#facc15" } },
-        { x, y: rows.map(r => r.sigma_psi), name: "σ_ψ (Yaw)", line: { color: "#34d399" } },
-      ], { ...base, title: "Singular Values vs. Angle α (°)", xaxis: { title: "α (deg)" }, yaxis: { title: "σ" } });
+        { x, y: rows.map(r => r.sigma_x), name: "σ_x (Surge)", line: { color: "#000", dash: "solid" } },
+        { x, y: rows.map(r => r.sigma_y), name: "σ_y (Sway)", line: { color: "#444", dash: "dash" } },
+        { x, y: rows.map(r => r.sigma_psi), name: "σ_ψ (Yaw)", line: { color: "#777", dash: "dot" } },
+      ], { ...baseLayout, title: "Singular Values vs. Angle α (°)", xaxis: { ...baseLayout.xaxis, title: "α (deg)" }, yaxis: { ...baseLayout.yaxis, title: "σ" } });
       Plotly.newPlot("p1b", [
-        { x, y: rows.map(r => r.cond_healthy), name: "Healthy (4 Thrusters)", line: { color: "#22d3ee" } },
-        { x, y: rows.map(r => r.cond_1fault), name: "1-Thruster Failure (Rank 3)", line: { color: "#fb7185" } },
-      ], { ...base, title: "Condition Number κ(B) vs. α", xaxis: { title: "α (deg)" }, yaxis: { title: "κ(B)", type: "log" } });
-      document.getElementById("expTable").innerHTML = renderTable(rows, [
-        "alpha_deg", "sigma_x", "sigma_y", "sigma_psi", "cond_healthy", "cond_1fault", "det_1fault", "err_ne_f32", "err_svd_f32"
-      ]);
+        { x, y: rows.map(r => r.cond_healthy), name: "Healthy (4 Thrusters)", line: { color: "#000", dash: "solid" } },
+        { x, y: rows.map(r => r.cond_1fault), name: "1-Thruster Failure (Rank 3)", line: { color: "#555", dash: "dash" } },
+      ], { ...baseLayout, title: "Condition Number κ(B) vs. α", xaxis: { ...baseLayout.xaxis, title: "α (deg)" }, yaxis: { ...baseLayout.yaxis, title: "κ(B)", type: "log" } });
+      document.getElementById("expTable").innerHTML = renderTable(rows, ["alpha_deg", "sigma_x", "sigma_y", "sigma_psi", "cond_healthy", "cond_1fault", "det_1fault", "err_ne_f32", "err_svd_f32"]);
     }
 
     async function runExp2() {
       const alpha = parseFloat(document.getElementById("alphaSlider").value);
-      const res = await fetch(`/api/exp2-saturation?alpha_deg=${alpha}`);
-      const data = await res.json();
+      const data = await (await fetch(`/api/exp2-saturation?alpha_deg=${alpha}`)).json();
       showExpPanel(`Experiment 2: Saturation Stress Test (500 Wrenches, α=${alpha}°)`, "exp2_saturation.csv", data.summary);
-      document.getElementById("expPlots").innerHTML = `<div id="p2a" class="h-80"></div><div id="p2b" class="h-80"></div>`;
-      const base = { paper_bgcolor: "#0f172a", plot_bgcolor: "#0f172a", font: { color: "#e2e8f0" }, margin: { t: 36, l: 55, r: 20, b: 45 } };
+      document.getElementById("expPlots").innerHTML = `<div id="p2a" class="plot"></div><div id="p2b" class="plot"></div>`;
+      const bars = { color: ["#ccc", "#999", "#555", "#000"], line: { color: "#000", width: 1 } };
       Plotly.newPlot("p2a", [{
-        type: "bar",
-        x: data.summary.map(r => r.method.toUpperCase()),
-        y: data.summary.map(r => r.mean_wrench_err),
-        marker: { color: ["#64748b", "#38bdf8", "#a855f7", "#34d399"] }
-      }], { ...base, title: "Mean Wrench Tracking Error ||Δτ|| (Lower is Better)", yaxis: { title: "Mean Error (N)" } });
+        type: "bar", x: data.summary.map(r => r.method.toUpperCase()), y: data.summary.map(r => r.mean_wrench_err), marker: bars
+      }], { ...baseLayout, title: "Mean Wrench Tracking Error ||Δτ|| (N)", yaxis: { ...baseLayout.yaxis, title: "Mean Error (N)" } });
       Plotly.newPlot("p2b", [{
-        type: "bar",
-        x: data.summary.map(r => r.method.toUpperCase()),
-        y: data.summary.map(r => r.exact_match_pct),
-        marker: { color: ["#64748b", "#38bdf8", "#a855f7", "#facc15"] }
-      }], { ...base, title: "Exact Zero-Error Allocation % (Higher is Better)", yaxis: { title: "% Exact" } });
-      document.getElementById("expTable").innerHTML = renderTable(data.summary, [
-        "method", "mean_wrench_err", "max_wrench_err", "mean_ang_err_deg", "exact_match_pct", "mean_power_l2", "mean_iters"
-      ]);
+        type: "bar", x: data.summary.map(r => r.method.toUpperCase()), y: data.summary.map(r => r.exact_match_pct), marker: bars
+      }], { ...baseLayout, title: "Exact Zero-Error Allocation (%)", yaxis: { ...baseLayout.yaxis, title: "% Exact" } });
+      document.getElementById("expTable").innerHTML = renderTable(data.summary, ["method", "mean_wrench_err", "max_wrench_err", "mean_ang_err_deg", "exact_match_pct", "mean_power_l2", "mean_iters"]);
     }
 
     async function runExp3() {
       const alpha = parseFloat(document.getElementById("alphaSlider").value);
-      const res = await fetch("/api/exp3-mission", {
+      const { runs } = await (await fetch("/api/exp3-mission", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ alpha_deg: alpha, t_fail_1: 15.0, t_fail_2: 40.0, fail_2_level: 0.0, duration: 60.0 }),
-      });
-      const { runs } = await res.json();
+      })).json();
       const summary = runs.map(r => ({ scenario: r.label, ...r.metrics }));
       showExpPanel("Experiment 3: 60s Waypoint Mission (T2 Fails @ 15s, T3 Fails @ 40s)", "exp3_mission.csv", summary);
-      document.getElementById("expPlots").innerHTML = `<div id="p3a" class="h-80"></div><div id="p3b" class="h-80"></div>`;
-      const base = { paper_bgcolor: "#0f172a", plot_bgcolor: "#0f172a", font: { color: "#e2e8f0" }, margin: { t: 36, l: 50, r: 20, b: 45 } };
-      const colors = ["#fb7185", "#94a3b8", "#38bdf8", "#34d399"];
+      document.getElementById("expPlots").innerHTML = `<div id="p3a" class="plot"></div><div id="p3b" class="plot"></div>`;
+      const styles = [
+        { color: "#999", dash: "dot" },
+        { color: "#666", dash: "dashdot" },
+        { color: "#333", dash: "dash" },
+        { color: "#000", dash: "solid" },
+      ];
       Plotly.newPlot("p3a", runs.map((r, i) => ({
-        x: r.history.map(p => p.x),
-        y: r.history.map(p => p.y),
-        name: r.label,
-        mode: "lines",
-        line: { color: colors[i], width: 2.2 }
-      })), { ...base, title: "2D ASV Trajectories under Cascading Faults", xaxis: { title: "X (m)" }, yaxis: { title: "Y (m)", scaleanchor: "x" } });
+        x: r.history.map(p => p.x), y: r.history.map(p => p.y), name: r.label, mode: "lines", line: { ...styles[i], width: 2 }
+      })), { ...baseLayout, title: "2D ASV Trajectories under Cascading Faults", xaxis: { ...baseLayout.xaxis, title: "X (m)" }, yaxis: { ...baseLayout.yaxis, title: "Y (m)", scaleanchor: "x" } });
       const rpica = runs[runs.length - 1];
       Plotly.newPlot("p3b", [0, 1, 2, 3].map(i => ({
-        x: rpica.history.map(p => p.t),
-        y: rpica.history.map(p => p.u[i]),
-        name: `T${i + 1}`,
-        mode: "lines"
-      })), { ...base, title: "Aware RPICA Thruster Commands u_i(t) (N)", xaxis: { title: "Time (s)" }, yaxis: { title: "Thrust (N)" } });
-      document.getElementById("expTable").innerHTML = renderTable(summary, [
-        "scenario", "cte_rmse_m", "cte_max_m", "heading_rmse_deg", "mean_wrench_err_n", "total_energy", "waypoints_reached", "singular_fails"
-      ]);
+        x: rpica.history.map(p => p.t), y: rpica.history.map(p => p.u[i]), name: `T${i + 1}`, mode: "lines", line: { ...styles[i], width: 1.8 }
+      })), { ...baseLayout, title: "Aware RPICA Thruster Commands u_i(t) (N)", xaxis: { ...baseLayout.xaxis, title: "Time (s)" }, yaxis: { ...baseLayout.yaxis, title: "Thrust (N)" } });
+      document.getElementById("expTable").innerHTML = renderTable(summary, ["scenario", "cte_rmse_m", "cte_max_m", "heading_rmse_deg", "mean_wrench_err_n", "total_energy", "waypoints_reached", "singular_fails"]);
     }
 
     async function runExp4() {
-      const res = await fetch("/api/exp4-benchmark?n_calls=5000");
-      const { results } = await res.json();
+      const { results } = await (await fetch("/api/exp4-benchmark?n_calls=5000")).json();
       showExpPanel("Experiment 4: Allocation Latency Benchmark (5,000 Calls)", "exp4_latency.csv", results);
-      document.getElementById("expPlots").innerHTML = `<div id="p4a" class="h-72 md:col-span-2"></div>`;
+      document.getElementById("expPlots").innerHTML = `<div id="p4a" class="plot" style="grid-column:1 / -1;"></div>`;
       Plotly.newPlot("p4a", [
-        { type: "bar", name: "Mean (µs)", x: results.map(r => r.method.toUpperCase()), y: results.map(r => r.mean_us), marker: { color: "#38bdf8" } },
-        { type: "bar", name: "P99 (µs)", x: results.map(r => r.method.toUpperCase()), y: results.map(r => r.p99_us), marker: { color: "#facc15" } },
-      ], { barmode: "group", paper_bgcolor: "#0f172a", plot_bgcolor: "#0f172a", font: { color: "#e2e8f0" }, title: "Allocation Latency (µs)", margin: { t: 36, l: 55, r: 20, b: 40 } });
+        { type: "bar", name: "Mean (µs)", x: results.map(r => r.method.toUpperCase()), y: results.map(r => r.mean_us), marker: { color: "#bbb", line: { color: "#000", width: 1 } } },
+        { type: "bar", name: "P99 (µs)", x: results.map(r => r.method.toUpperCase()), y: results.map(r => r.p99_us), marker: { color: "#000" } },
+      ], { ...baseLayout, barmode: "group", title: "Allocation Latency (µs)", yaxis: { ...baseLayout.yaxis, title: "Latency (µs)" } });
       document.getElementById("expTable").innerHTML = renderTable(results, ["method", "calls", "mean_us", "p99_us", "max_loop_hz"]);
     }
 
