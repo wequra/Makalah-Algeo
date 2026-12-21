@@ -327,8 +327,14 @@ Table~\ref{tab:exp4} shows timing benchmarks over 5,000 randomized calls in Pyth
 This paper demonstrated how SVD, the Moore--Penrose pseudoinverse, matrix determinants, and null-space projection directly solve geometric design, actuator saturation, and fault-recovery challenges in over-actuated X-configuration ASVs. Analytical singular values established $\alpha = 45^\circ$ as the optimal balanced mounting angle ($\kappa(B) = 1.25$) and proved full rank-3 controllability under any single-thruster failure. In saturated 4-thruster operation, null-space shifting and RPICA expanded exact zero-error wrench allocation from 30.8\% to 46.8\% while cutting mean wrench error by 19.3\% and directional error by 41.4\%. Under cascading rank-2 dual-thruster failures, truncated SVD avoided all 400 singular-matrix failures seen in normal equations while keeping CTE RMSE at 0.56~m and sub-millisecond p99 latency. Future work will incorporate yaw-priority wrench weighting ($Q$-weighted RPICA) for zero-nullspace fault regimes, thrust slew-rate constraints, and hardware-in-the-loop validation on an onboard companion computer.
 
 \section{Appendix}
+The source code repository and video presentation for this paper are available at the following links:
+\begin{itemize}
+  \item \textbf{GitHub link:} \url{https://github.com/wequra/<your-repo-name>}
+  \item \textbf{Video link:} \url{https://youtu.be/<your-video-id>}
+\end{itemize}
 
-\section{Acknowledgement}
+\section{Acknowledgment}
+I am grateful to Prof.\ Dr.\ Ir.\ Rinaldi Munir, M.T., for his lectures in IF2123 Linear Algebra and Geometry. The material on eigenvalues, fundamental subspaces, and the Singular Value Decomposition inspired this study on fault-tolerant thruster allocation for Autonomous Surface Vehicles. Thank you for the guidance and the freedom to explore an applied robotics topic.
 
 \begin{thebibliography}{5}
 \bibitem{johansen2013}
