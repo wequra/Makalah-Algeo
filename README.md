@@ -1,7 +1,9 @@
 # Fault-Tolerant Thruster Allocation for Over-Actuated ASVs (IF2123)
 
 > **Course:** IF2123 Aljabar Linier dan Geometri — Semester I 2026/2027, Institut Teknologi Bandung (ITB)  
-> **Paper:** *Fault-Tolerant Thruster Allocation for Over-Actuated Autonomous Surface Vehicles Using Singular Value Decomposition, Moore–Penrose Pseudoinverse, and Null-Space Redistribution*
+> **Paper:** *Fault-Tolerant Thruster Allocation for Over-Actuated Autonomous Surface Vehicles Using Singular Value Decomposition, Moore–Penrose Pseudoinverse, and Null-Space Redistribution*  
+> **Repository:** https://github.com/wequra/Makalah-Algeo  
+> **Video Presentation:** https://youtu.be/4NQQtggdQlQ
 
 This repository contains the IEEE paper and interactive 3-DOF simulation testbed for analyzing thruster control allocation on a 4-thruster X-configuration Autonomous Surface Vehicle (ASV). It applies **Singular Value Decomposition (SVD)**, the **Moore–Penrose pseudoinverse**, **matrix determinants & rank**, and **null-space redistribution (RPICA)** to solve geometric conditioning, thrust saturation, and mid-mission actuator failures.
 
@@ -15,12 +17,13 @@ This repository contains the IEEE paper and interactive 3-DOF simulation testbed
 │   ├── docs.tex               # IEEEtran LaTeX source for the IF2123 paper
 │   ├── docs.pdf               # Compiled final paper (PDF)
 │   ├── fig_xconfig_asv.png    # Reference X-configuration ASV illustration
+│   ├── fig_web_ui.png         # Monochrome web simulator interface screenshot
 │   ├── fig_exp1_sv.png        # Exp 1: singular values vs. mounting angle
 │   ├── fig_exp1_cond.png      # Exp 1: condition number vs. mounting angle
 │   ├── fig_exp2_err.png       # Exp 2: saturation wrench tracking error
 │   ├── fig_exp3_traj.png      # Exp 3: 2D trajectories under cascading faults
 │   ├── fig_exp3_thrust.png    # Exp 3: aware RPICA thruster command profiles
-│   └── signature.png          # Author signature for the PERNYATAAN section
+│   └── signature.png          # Author signature for the declaration section
 ├── program/
 │   ├── asv_engine.py          # Core NumPy math engine, allocators, & 3-DOF Fossen RK4 simulator
 │   ├── app.py                 # FastAPI server exposing live simulation & experiment endpoints
@@ -35,7 +38,7 @@ This repository contains the IEEE paper and interactive 3-DOF simulation testbed
 
 ## Key Features
 
-- **Live 3-DOF ASV Simulator:** Real-time Fossen hydrodynamic simulation integrated via 4th-order Runge–Kutta (RK4) with click-to-navigate waypoints, a monochrome rectangular X-configuration hull with dynamically rotating corner thruster pods, live thrust vectors, and real-time inspection of $B_{\text{eff}} = BE$, singular values $\sigma_i$, rank, and condition number $\kappa(B)$.
+- **Live 3-DOF ASV Simulator:** Real-time Fossen hydrodynamic simulation integrated via 4th-order Runge–Kutta (RK4) in a monochrome 2D grid arena with click-to-set waypoints, live thrust vectors, and real-time inspection of $B_{\text{eff}} = BE$, singular values $\sigma_i$, rank, and condition number $\kappa(B)$.
 - **Four Linear-Algebraic Allocators:**
   - `normal_eq` — Classical normal-equation inversion $B^T(BB^T)^{-1}\boldsymbol{\tau}$ with naive clipping.
   - `svd_clip` — Truncated SVD weighted Moore–Penrose pseudoinverse with naive clipping.
@@ -136,3 +139,4 @@ pdflatex docs.tex
 
 - **Raffi Fauzi Hermawan** — 13525054  
   Informatics Engineering, School of Electrical Engineering and Informatics (STEI), Institut Teknologi Bandung
+````[cite: 60, 62]
