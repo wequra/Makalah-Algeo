@@ -8,10 +8,29 @@
 \usepackage{cite}
 \usepackage{fancyhdr}
 \usepackage{placeins}
+\usepackage{listings}
 \usepackage[hyphens]{url}
 \def\UrlBreaks{\do\/\do-\do\_\do.}
 \usepackage[hidelinks]{hyperref}
 \urlstyle{same}
+
+% Monochrome bordered code blocks matching IF2123 IEEE style
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\scriptsize,
+  frame=single,
+  framesep=3pt,
+  xleftmargin=3pt,
+  xrightmargin=3pt,
+  aboveskip=6pt,
+  belowskip=6pt,
+  breaklines=true,
+  breakatwhitespace=false,
+  columns=flexible,
+  keepspaces=true,
+  showstringspaces=false,
+  tabsize=4
+}
 
 % Allow spanning tables/figures to share pages cleanly with text
 \renewcommand{\topfraction}{0.9}
@@ -160,11 +179,49 @@ Actuator degradation is modeled via a diagonal health matrix $E = \operatorname{
 
 \textit{Proof:} Deleting column 2 ($T_2$) and applying cofactor expansion along the first row of $B_{-2}(\alpha)$ \cite{munir_det} yields $\det(B_{-2}) = 4\cos\alpha\sin\alpha\,d(\alpha)$. By symmetry of column sign patterns in (\ref{eq:Bmatrix}), deleting any other column changes at most the sign of the determinant, preserving $|\det(B_{-k})| = 4\cos\alpha\sin\alpha\,d(\alpha)$. Because $\cos\alpha > 0$, $\sin\alpha > 0$, and $d(\alpha) > 0$ on $(0^\circ, 90^\circ)$, $\operatorname{rank}(B_{\mathrm{eff}}) = 3$, proving full 3-DOF omnidirectional controllability despite total loss of any single thruster. If a second thruster fails, $\operatorname{rank}(B_{\mathrm{eff}}) = 2 < 3$, and exact 3-DOF decoupling is impossible; however, truncated SVD still yields the minimum-norm least-squares wrench approximation.
 
-\section{Methodology and Simulation Setup}
+\section{Implementation}
 
-\subsection{Software Architecture and Parameters}
-We implemented the mathematical engine (\texttt{asv\_engine.py}) in Python using NumPy, served via a FastAPI backend (\texttt{app.py}) and an interactive HTML5 Canvas/Plotly frontend (\texttt{index.html}). The web lab supports real-time click-to-navigate waypoint control, interactive $\alpha$-angle sweeps, mid-mission thruster kill switches, and comma-separated values (CSV) export.
-All benchmarks were executed on Ubuntu 24.04 LTS (12th Gen Intel(R) Core(TM) i5-1235U) using Python 3.13.13 and NumPy 2.5.5. Table~\ref{tab:params} lists the simulated ASV parameters representative of a 1.5~m competition-class hull.
+\subsection{Programming Language and Supporting Tools}
+The thruster allocation engine and hydrodynamic simulator are implemented in Python (\texttt{asv\_engine.py}) and exposed through a FastAPI web server (\texttt{app.py}) paired with a monochrome HTML5 Canvas and Plotly.js frontend (\texttt{index.html}). Python was selected for its concise numerical syntax and direct access to LAPACK-backed linear algebra routines.
+
+\begin{lstlisting}
+import time
+import numpy as np
+from fastapi import FastAPI
+from pydantic import BaseModel
+\end{lstlisting}
+
+NumPy handles matrix decompositions (\texttt{np.linalg.svd}), condition-number checks, and vectorized 3-DOF hydrodynamic integration, while \texttt{time.perf\_counter} records microsecond-level allocator latency. FastAPI and Pydantic validate JSON payloads between the browser interface and the mathematical engine. All benchmarks were executed on Ubuntu 24.04 LTS (12th Gen Intel(R) Core(TM) i5-1235U) using Python 3.13.13 and NumPy 2.5.5.
+
+\subsection{ASV Parameters and Configuration Matrix Construction}
+The physical dimensions, inertia, damping matrices, and thruster geometry of a 1.5~m competition-class X-configuration hull are encapsulated in \texttt{ASVConfig}. Table~\ref{tab:params} summarizes the exact parameter values used across all simulations.
+
+\begin{lstlisting}
+class ASVConfig:
+    def __init__(self, lx=0.45, ly=0.35,
+                 alpha_deg=45.0,
+                 u_min=-30.0, u_max=40.0):
+        self.lx, self.ly = lx, ly
+        self.alpha_rad = np.deg2rad(alpha_deg)
+        self.u_min, self.u_max = u_min, u_max
+        self.M = np.diag([28.0, 35.0, 4.5])
+        self.M_inv = np.linalg.inv(self.M)
+        self.D_lin = np.diag([14.0, 22.0, 3.2])
+        self.D_quad = np.diag([6.0, 12.0, 1.5])
+
+    def build_B(self, alpha_deg=None):
+        a = (self.alpha_rad if alpha_deg is None
+             else np.deg2rad(alpha_deg))
+        c, s = np.cos(a), np.sin(a)
+        d = self.lx * s + self.ly * c
+        return np.array([
+            [c,  c,  c,  c],
+            [s, -s, -s,  s],
+            [d, -d,  d, -d],
+        ], dtype=np.float64)
+\end{lstlisting}
+
+The method \texttt{build\_B} directly constructs $B(\alpha)$ from (\ref{eq:Bmatrix}) for any azimuth angle $\alpha$, allowing both nominal operation at $45^\circ$ and automated angle sweeps from $5^\circ$ to $85^\circ$. Precomputing \texttt{self.M\_inv} avoids redundant matrix inversion inside the 20~Hz RK4 integration loop.
 
 \begin{table}[!t]
   \renewcommand{\arraystretch}{1.15}
@@ -191,7 +248,82 @@ All benchmarks were executed on Ubuntu 24.04 LTS (12th Gen Intel(R) Core(TM) i5-
   }
 \end{table}
 
-\subsection{Guidance Law and Experimental Protocol}
+\subsection{Truncated Weighted SVD Pseudoinverse}
+To implement (\ref{eq:svd_pinv}) without forming the squared Gram matrix $BB^T$, \texttt{svd\_weighted\_pinv} scales columns by $W^{-1/2}$, computes a reduced SVD, and truncates singular values below $\epsilon_{\mathrm{tol}} = 10^{-6}$:
+
+\begin{lstlisting}
+def svd_weighted_pinv(B, W_diag, tol=1e-6):
+    w_inv_sqrt = 1.0 / np.sqrt(W_diag)
+    B_w = B * w_inv_sqrt[np.newaxis, :]
+    U, S, Vt = np.linalg.svd(
+        B_w, full_matrices=False
+    )
+    S_inv = np.divide(
+        1.0, S, out=np.zeros_like(S),
+        where=S > tol
+    )
+    pinv_w = (Vt.T * S_inv[np.newaxis, :]) @ U.T
+    return (w_inv_sqrt[:, np.newaxis] * pinv_w), S
+\end{lstlisting}
+
+Using \texttt{np.divide(..., where=S > tol)} ensures that zero or near-zero singular values under dual-thruster failures map cleanly to $0$ rather than triggering division-by-zero errors, yielding the minimum-norm least-squares projection onto $\operatorname{Col}(B_{\mathrm{eff}})$.
+
+\subsection{Control Allocation: Normal-Eq, Null-Space Shift, and RPICA}
+The unified entry point \texttt{allocate\_thrust} builds the true matrix $B_{\mathrm{true}} = BE$ and the allocator's internal model $B_{\mathrm{model}}$ (equal to $B_{\mathrm{true}}$ when \texttt{fault\_aware=True}, or nominal $B$ otherwise), then dispatches to one of the four allocation algorithms:
+
+\begin{lstlisting}
+def allocate_thrust(tau_cmd, B, health,
+                    u_min, u_max, method="rpica",
+                    fault_aware=True):
+    m = B.shape[1]
+    W_diag = np.ones(m)
+    B_true = B * health[np.newaxis, :]
+    B_model = B_true if fault_aware else B.copy()
+
+    if method == "normal_eq":
+        gram = B_model @ B_model.T
+        if np.linalg.cond(gram) > 1e10:
+            u_cmd = np.zeros(m)  # singular fail
+        else:
+            u_raw = B_model.T @ np.linalg.solve(
+                gram, tau_cmd)
+            u_cmd = np.clip(u_raw, u_min, u_max)
+    elif method == "svd_clip":
+        pinv, _ = svd_weighted_pinv(B_model, W_diag)
+        u_cmd = np.clip(pinv @ tau_cmd, u_min, u_max)
+\end{lstlisting}
+
+For the \texttt{nullspace} allocator, a full SVD of $B_{\mathrm{model}}$ extracts the fourth right singular vector $\mathbf{v}_4 = V^T[3, :]$ whenever $\operatorname{rank}(B_{\mathrm{model}}) = 3$. The solver intersects the four scalar inequalities $u_{\min} \le u_i^* + c v_{4,i} \le u_{\max}$ to obtain $[c_{\mathrm{low}}, c_{\mathrm{high}}]$ and shifts $\mathbf{u}^*$ by $c^* = \operatorname{clip}(0, c_{\mathrm{low}}, c_{\mathrm{high}})$ before final bounding. For \texttt{rpica}, saturated thrusters are iteratively locked and subtracted from the remaining wrench:
+
+\begin{lstlisting}
+    elif method == "rpica":
+        free = list(range(m))
+        u_cmd = np.zeros(m)
+        tau_rem = tau_cmd.copy()
+        for _ in range(m):
+            if not free:
+                break
+            pinv_f, _ = svd_weighted_pinv(
+                B_model[:, free], W_diag[free])
+            u_f = pinv_f @ tau_rem
+            excess = np.maximum(
+                0.0, np.maximum(
+                    u_f - u_max, u_min - u_f))
+            if np.max(excess) <= 1e-9:
+                for k, idx in enumerate(free):
+                    u_cmd[idx] = u_f[k]
+                break
+            j = int(np.argmax(excess))
+            idx_lock = free.pop(j)
+            u_lock = float(
+                np.clip(u_f[j], u_min, u_max))
+            u_cmd[idx_lock] = u_lock
+            tau_rem -= B_model[:, idx_lock] * u_lock
+\end{lstlisting}
+
+Because at least one thruster is locked per iteration, the loop terminates in at most $m = 4$ SVD calls, guaranteeing deterministic worst-case runtime suitable for real-time embedded control.
+
+\subsection{Guidance Law, RK4 Dynamics, and Interactive Web Testbed}
 At each simulation tick, the earth-fixed position error $\mathbf{e}_w = \mathbf{p}_{\mathrm{wp}} - \mathbf{p}$ is rotated into the body frame via $\mathbf{e}_b = R_2(\psi)^T \mathbf{e}_w$, where $R_2(\psi)$ is the upper-left $2 \times 2$ block of $R(\psi)$ in (\ref{eq:rot}). Desired translational force and yaw torque follow the saturated proportional-derivative (PD) law in (\ref{eq:pd}):
 \begin{equation}
   \begin{aligned}
@@ -200,9 +332,42 @@ At each simulation tick, the earth-fixed position error $\mathbf{e}_w = \mathbf{
   \end{aligned}
   \label{eq:pd}
 \end{equation}
-with $\|\mathbf{f}_b\|_2$ capped at $62~\text{N}$ and gains $k_{p,p}=12.0$, $k_{d,v}=14.0$, $k_{p,\psi}=16.0$, and $k_{d,\psi}=7.0$.
+with $\|\mathbf{f}_b\|_2$ capped at $62~\text{N}$ and gains $k_{p,p}=12.0$, $k_{d,v}=14.0$, $k_{p,\psi}=16.0$, and $k_{d,\psi}=7.0$. The resulting wrench $\boldsymbol{\tau}_{\mathrm{act}} = B_{\mathrm{true}}\mathbf{u}_{\mathrm{cmd}}$ drives the 3-DOF Fossen model via a fourth-order Runge--Kutta integrator:
 
-Four reproducible experiments validate the framework:
+\begin{lstlisting}
+def step_asv_rk4(eta, nu, tau_act, cfg,
+                 tau_env, dt=0.05):
+    def deriv(e_s, v_s):
+        c, s = np.cos(e_s[2]), np.sin(e_s[2])
+        R = np.array([[c,-s,0],[s,c,0],[0,0,1]])
+        u, v, r = v_s
+        m11, m22 = cfg.M[0,0], cfg.M[1,1]
+        C_nu = np.array([
+            -m22*v*r, m11*u*r, (m22-m11)*u*v])
+        D_nu = (cfg.D_lin + cfg.D_quad *
+                np.diag(np.abs(v_s))) @ v_s
+        nu_dot = cfg.M_inv @ (
+            tau_act + tau_env - C_nu - D_nu)
+        return R @ v_s, nu_dot
+    k1_e, k1_v = deriv(eta, nu)
+    k2_e, k2_v = deriv(eta+0.5*dt*k1_e, nu+0.5*dt*k1_v)
+    k3_e, k3_v = deriv(eta+0.5*dt*k2_e, nu+0.5*dt*k2_v)
+    k4_e, k4_v = deriv(eta+dt*k3_e, nu+dt*k3_v)
+    eta_n = eta + (dt/6)*(k1_e+2*k2_e+2*k3_e+k4_e)
+    nu_n  = nu  + (dt/6)*(k1_v+2*k2_v+2*k3_v+k4_v)
+    return eta_n, nu_n
+\end{lstlisting}
+
+As shown in Fig.~\ref{fig:web_ui}, the interactive web interface streams live steps over \texttt{POST /api/live-step}, rendering the rectangular X-configuration hull, dynamically rotating corner thruster pods, real-time $B_{\mathrm{eff}}$ entries, per-thruster fault switches, and comma-separated values (CSV) export for all four experiments.
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.90\textwidth]{fig_web_ui.png}
+  \caption{Interactive monochrome ASV thruster allocation web simulator (\texttt{index.html}) showing the 2D maritime arena, rotating corner thruster pods, live effective matrix $B_{\mathrm{eff}}$, fault-injection controls, and experiment runners.}
+  \label{fig:web_ui}
+\end{figure*}
+
+Four reproducible experiments validate the implementation:
 \begin{itemize}
   \item \textbf{Experiment 1 (Angle Sweep):} Evaluate $\sigma_x, \sigma_y, \sigma_\psi$, $\kappa(B)$, $\kappa(B_{-2})$, $|\det(B_{-2})|$, and single-precision (\texttt{float32}) allocation error across $\alpha \in [5^\circ, 85^\circ]$.
   \item \textbf{Experiment 2 (Saturation Stress Test):} Command 500 3-DOF wrenches spanning $F_x \in [-80, 120]$~N, $F_y \in [-70, 70]$~N, and $M_z \in [-35, 35]$~N$\cdot$m at $\alpha = 45^\circ$, comparing wrench error $\|\Delta\boldsymbol{\tau}\|_2$, translational force direction error (deg), exact-match rate (\%), and power proxy $\|\mathbf{u}\|_2^2$.
@@ -210,6 +375,7 @@ Four reproducible experiments validate the framework:
   \item \textbf{Experiment 4 (Latency Benchmark):} Time 5,000 randomized allocations to measure mean and 99th-percentile latency ($\mu\text{s}$).
 \end{itemize}
 
+\FloatBarrier
 \section{Experimental Results and Discussion}
 
 \subsection{Experiment 1: Mounting Geometry and Numerical Conditioning}
@@ -390,7 +556,7 @@ R.~Munir, ``Determinan (Bagian 2),'' Bahan Kuliah IF2123 Aljabar Linier dan Geom
   \textbf{\large PERNYATAAN}
 \end{center}
 \noindent I hereby declare that this paper is my own original
-work; it is not an adaptation or translation of another person’s
+work; it is not an adaptation or translation of another person's
 work, nor is it plagiarized.
 
 \vspace{1.0em}
